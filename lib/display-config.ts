@@ -98,6 +98,42 @@ function linesOf(value: unknown): string[] {
   return Array.isArray(value) && value.every((line) => typeof line === "string") ? value : [];
 }
 
+function lineListOk(value: unknown): boolean {
+  return value === undefined || (Array.isArray(value) && value.every((line) => typeof line === "string"));
+}
+
+const STUDIO_INFO_MODES = new Set(["studio_active", "studio_welcome"]);
+const STUDIO_CHECKOUT_MODES = new Set(["studio_ending_soon"]);
+
+/** Welcome and the active session show info lines. Ending soon shows checkout lines. */
+export function studioLinesVisibleForMode(mode: string): { info: boolean; checkout: boolean } {
+  return {
+    info: STUDIO_INFO_MODES.has(mode),
+    checkout: STUDIO_CHECKOUT_MODES.has(mode),
+  };
+}
+
+/**
+ * Public config. Studio lines are included only for the mode on screen now.
+ * Missing keys mean "this screen is not showing those lines."
+ */
+export function toPublicDisplayConfig(config: DisplayConfig, activeMode: string): Record<string, unknown> {
+  const visible = studioLinesVisibleForMode(activeMode);
+  const body: Record<string, unknown> = { ...config };
+  if (!visible.info) delete body.studioInfoLines;
+  if (!visible.checkout) delete body.studioCheckoutLines;
+  return body;
+}
+
+/** A public config may omit studio lines. The player treats that as an empty list. */
+export function normalizeDisplayConfig(config: DisplayConfig): DisplayConfig {
+  return {
+    ...config,
+    studioInfoLines: linesOf(config.studioInfoLines),
+    studioCheckoutLines: linesOf(config.studioCheckoutLines),
+  };
+}
+
 /** Public config for one row. Other screens cannot grow an Open sign from a stray column. */
 export function toDisplayConfig(
   row: DisplayResolveInput["display"],
@@ -149,10 +185,8 @@ export function isDisplayConfig(value: unknown): value is DisplayConfig {
     && isOpenSignMode(record.openSignMode)
     && (record.openSignUntil === null || typeof record.openSignUntil === "string")
     && typeof record.showOpenSign === "boolean"
-    && Array.isArray(record.studioInfoLines)
-    && record.studioInfoLines.every((line) => typeof line === "string")
-    && Array.isArray(record.studioCheckoutLines)
-    && record.studioCheckoutLines.every((line) => typeof line === "string")
+    && lineListOk(record.studioInfoLines)
+    && lineListOk(record.studioCheckoutLines)
     && typeof record.refreshSeconds === "number"
     && typeof record.buildId === "string"
     && typeof record.menuRevision === "string";

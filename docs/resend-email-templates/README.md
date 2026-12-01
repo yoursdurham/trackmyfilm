@@ -24,8 +24,8 @@ Run `supabase/migrations/026_scans_only_ready_email.sql` before relying on the s
 ```
 YOUR FILM, ALL TOGETHER
 Keep track of every roll
-Create a free Track My Film account to see all your orders and the film stocks you've shot in one place.
-Create your account: {{{account_url}}}
+Log in to your account at Yours, to see all your orders and the film stocks you've shot in one place.
+Log in to your account: {{{account_url}}}
 ```
 
 6. Publish the template. Drafts do not send. Send yourself a drop-off email and confirm the button opens `https://trackmyfilm.com/account/login?email=` with the customer address filled in, and that the page does not send a sign-in email until the button on that page is pressed.

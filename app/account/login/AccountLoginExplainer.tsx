@@ -21,7 +21,7 @@ export default function AccountLoginExplainer() {
         Your account keeps every roll you&apos;ve dropped off at Yours, in one place: all your orders, where each one is, and the film stocks you&apos;ve shot.
       </p>
       <p className="mt-1.5 font-jetbrains text-sm leading-relaxed text-neutral-900">
-        No password needed. Enter the email you use at drop-off and we&apos;ll send you a sign-in link. Your past orders show up as soon as you sign in.
+        No password needed. Enter the email you use at drop-off and we&apos;ll email you a link to log in. Your past orders show up as soon as you log in.
       </p>
     </section>
   );

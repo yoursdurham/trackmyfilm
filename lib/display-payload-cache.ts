@@ -6,7 +6,8 @@ import { nextSaturdayOpening } from "@/lib/shop-hours";
  * Last film-menu or film-stats payload for one server process.
  * A repeat poll can reuse it only when the display row still matches, so a
  * mode or Open-sign change is not stuck behind the weekly or two-hour copy.
- * Live modes are not stored. Preview and `?refresh=1` skip this copy.
+ * Live modes are not stored. Staff preview and a signed-in staff `?refresh=1`
+ * skip this copy. A public `?refresh=1` does not.
  * The heavy film queries are what this skips. The display row has its own
  * data cache, so a repeat read of the row is not a Supabase query either.
  */

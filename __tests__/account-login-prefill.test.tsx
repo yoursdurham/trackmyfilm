@@ -40,10 +40,10 @@ describe("account login email prefill", () => {
     expect(html).toContain("dropped off at Yours,");
     expect(html).toContain("the film stocks you&#x27;ve shot");
     expect(html).toContain("No password needed.");
-    expect(html).toContain("Your past orders show up as soon as you sign in.");
+    expect(html).toContain("Your past orders show up as soon as you log in.");
     expect(html).not.toContain("First time here");
     expect(html).not.toContain("free Track My Film account");
-    expect(html).toContain("Email me a link");
+    expect(html).toContain("Log in to your account");
     expect(html).not.toContain("Check your email");
     expect(html).not.toContain("Sending the link");
   });

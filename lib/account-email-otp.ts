@@ -8,7 +8,10 @@ export const ACCOUNT_EMAIL_OTP_LENGTH = 6;
 export const ACCOUNT_EMAIL_OTP_TYPE = "email" as const;
 
 export const ACCOUNT_SIGN_IN_MESSAGE =
-  "Check your email for a sign-in link. It may take a minute to arrive.";
+  "We'll email you a link to log in. It may take a minute to arrive.";
+
+export const ACCOUNT_EMAIL_UNKNOWN_MESSAGE =
+  "We couldn't find that email. Use the email from your drop-off.";
 
 export const ACCOUNT_EMAIL_OTP_LABEL = "Enter the 6-digit code from your email";
 

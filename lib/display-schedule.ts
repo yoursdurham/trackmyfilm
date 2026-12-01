@@ -26,7 +26,7 @@ export const DISPLAY_CONFIG_POLL_MS = 2 * 60 * 1000;
 export const FILM_STATS_REFRESH_MS = 2 * 60 * 60 * 1000;
 /** Cap for a failed film-menu or film-stats fetch. The player backs off up to this. */
 export const DISPLAY_REFRESH_RETRY_MS = 15 * 60 * 1000;
-/** Query flag. Open `/display/<slug>?refresh=1` on the TV to fetch once immediately. */
+/** Query flag. A signed-in staff browser can open `/display/<slug>?refresh=1` to fetch once immediately. */
 export const DISPLAY_REFRESH_QUERY = "refresh";
 
 const MIN_WAIT_MS = 1_000;

@@ -20,7 +20,7 @@ describe("account sign-in email", () => {
 
   it("uses the Track My Film sign-in layout instead of a Resend template", () => {
     const html = accountSignInEmailHtml(CONFIRM_URL, "https://trackmyfilm.com/logo.png", "482913");
-    expect(ACCOUNT_SIGN_IN_SUBJECT).toBe("Your Track My Film sign-in link");
+    expect(ACCOUNT_SIGN_IN_SUBJECT).toBe("Log in to your account");
     expect(html).toContain("background:#FFF6D3");
     expect(html).toContain("background:#DDB1B1");
     expect(html).toContain("background:#C9B7C6;border:1px solid #1a1a1a");
@@ -28,12 +28,12 @@ describe("account sign-in email", () => {
     expect(html).toContain("background:#A9C99A;border:1px solid #1a1a1a");
     expect(html).toContain("background:#A1CC93");
     expect(html).toContain("JetBrains Mono");
-    expect(html).toContain("Sign in to Track My Film");
-    expect(html).toContain("Tap the button below, or enter the 6-digit code on the sign-in page. Each works once and expires in 1 hour.");
-    expect(html).toContain("Sign in →");
+    expect(html).toContain("Log in to your account");
+    expect(html).toContain("We'll email you a link to log in. Tap the button, or enter the 6-digit code on the log-in page. Each works once and expires in 1 hour.");
+    expect(html).toContain("Log in to your account →");
     expect(html).toContain("Or enter this code: <strong>482913</strong>");
     expect(html).toContain("482913");
-    expect(html.indexOf("Sign in →")).toBeLessThan(html.indexOf("482913"));
+    expect(html.indexOf("Log in to your account →")).toBeLessThan(html.indexOf("482913"));
     expect(html.indexOf("482913")).toBeLessThan(html.indexOf("Or paste this link into your browser:"));
     expect(html).toContain("Didn't ask for this? You can ignore this email.");
     expect(html).toContain("https://www.yoursdurham.com");
@@ -56,8 +56,8 @@ describe("account sign-in email", () => {
     expect(html).toContain("&amp;type=magiclink");
     expect(html).toContain("logo.png?q=&quot;x&quot;");
     const text = accountSignInEmailText(CONFIRM_URL, "482913");
-    expect(text).toContain("Sign in to Track My Film");
-    expect(text).toContain(`Sign in: ${CONFIRM_URL}`);
+    expect(text).toContain("Log in to your account");
+    expect(text).toContain(`Log in to your account: ${CONFIRM_URL}`);
     expect(text).toContain("Or enter this code: 482913");
     expect(text).toContain("Didn't ask for this? You can ignore this email.");
     expect(text).toContain("209 N. Gregson St. Durham, NC 27701");
@@ -83,10 +83,12 @@ describe("account sign-in email", () => {
       expect(html).toContain("Or enter this code: <strong>{{ .Token }}</strong>");
       expect(html.indexOf("{{ .Token }}")).toBeGreaterThan(html.indexOf("background:#A1CC93"));
     }
-    expect(magic).toContain("Sign in to Track My Film");
-    expect(magic).toContain("Sign in →");
-    expect(signup).toContain("Confirm your Track My Film account");
-    expect(signup).toContain("Confirm email →");
+    expect(magic).toContain("Log in to your account");
+    expect(magic).toContain("Log in to your account →");
+    expect(signup).toContain("Log in to your account");
+    expect(signup).toContain("Log in to your account →");
+    expect(signup).not.toContain("Confirm your");
+    expect(signup).not.toContain("Create your account");
     expect(readFileSync("docs/supabase-email-templates/magic-link.html", "utf8")).toBe(magic);
     expect(readFileSync("docs/supabase-email-templates/confirm-signup.html", "utf8")).toBe(signup);
   });

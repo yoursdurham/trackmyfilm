@@ -8,6 +8,7 @@ vi.mock("@/lib/display-clock", () => ({
 }));
 
 const mockRequireAuth = vi.fn();
+const mockIsStaffRequest = vi.fn(async () => false);
 const mockGetDisplayBySlug = vi.fn();
 const mockUpdateDisplay = vi.fn();
 const mockGetCachedFilmMetrics = vi.fn();
@@ -17,6 +18,7 @@ const mockGetCachedStudioAgenda = vi.fn();
 
 vi.mock("@/lib/api-auth", () => ({
   requireAuth: (...args: unknown[]) => mockRequireAuth(...args),
+  isStaffRequest: () => mockIsStaffRequest(),
 }));
 
 vi.mock("next/cache", () => ({
@@ -83,6 +85,7 @@ describe("GET /api/displays/:slug", () => {
     vi.clearAllMocks();
     clearDisplayPayloadCache();
     clock.now = new Date("2026-10-08T19:00:00.000Z");
+    mockIsStaffRequest.mockResolvedValue(false);
     mockGetDisplayBySlug.mockResolvedValue(row);
     mockGetCachedStudioAgenda.mockResolvedValue({
       bookings: [],
@@ -547,24 +550,49 @@ describe("GET /api/displays/:slug", () => {
 
     const forced = await get("studio-vertical", "?refresh=1");
     expect(forced.status).toBe(200);
+    expect(await forced.json()).toEqual(firstBody);
     expect(mockGetDisplayBySlug).toHaveBeenCalledTimes(3);
-    expect(mockGetCachedFilmMenu).toHaveBeenCalledTimes(2);
+    expect(mockGetCachedFilmMenu).toHaveBeenCalledTimes(1);
 
     const afterForce = await get();
     expect(await afterForce.json()).toEqual(firstBody);
     expect(mockGetDisplayBySlug).toHaveBeenCalledTimes(4);
-    expect(mockGetCachedFilmMenu).toHaveBeenCalledTimes(2);
+    expect(mockGetCachedFilmMenu).toHaveBeenCalledTimes(1);
 
     const preview = await get("studio-vertical", "?preview=1");
     expect(preview.headers.get("cache-control")).toBe("private, no-store");
     expect(mockGetDisplayBySlug).toHaveBeenCalledTimes(5);
-    expect(mockGetCachedFilmMenu).toHaveBeenCalledTimes(3);
+    expect(mockGetCachedFilmMenu).toHaveBeenCalledTimes(2);
 
     clock.now = nextSaturdayOpening(clock.now);
     const nextWeek = await get();
     expect(nextWeek.status).toBe(200);
     expect(mockGetDisplayBySlug).toHaveBeenCalledTimes(6);
-    expect(mockGetCachedFilmMenu).toHaveBeenCalledTimes(4);
+    expect(mockGetCachedFilmMenu).toHaveBeenCalledTimes(3);
+  });
+
+  it("lets a signed-in staff member bypass the saved payload with refresh=1", async () => {
+    mockIsStaffRequest.mockResolvedValue(true);
+    mockGetDisplayBySlug.mockResolvedValue({
+      ...row,
+      mode: "film_menu",
+      override_mode: null,
+      override_payload: null,
+    });
+    mockGetCachedFilmMenu.mockResolvedValue({
+      title: "YOUR'S FILM MENU",
+      subtitle: "Durham",
+      banner: [],
+      sections: [],
+      notes: [],
+    });
+
+    await get();
+    expect(mockGetCachedFilmMenu).toHaveBeenCalledTimes(1);
+    const forced = await get("studio-vertical", "?refresh=1");
+    expect(forced.status).toBe(200);
+    expect(mockGetCachedFilmMenu).toHaveBeenCalledTimes(2);
+    expect(mockIsStaffRequest).toHaveBeenCalled();
   });
 
   it("does not serve a saved film menu after the row mode changes", async () => {

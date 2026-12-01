@@ -38,7 +38,6 @@ export function publicTimelineStatus(
 
 /** Fields the public tracking page renders. Nothing else leaves the server. */
 export type PublicTrackingOrder = {
-  id: string;
   order_number: string;
   first_name: string | null;
   status: OrderStatus;
@@ -50,7 +49,6 @@ export type PublicTrackingOrder = {
   film_stock?: string;
   prints_4x6?: boolean;
   roll_details?: PublicRollDetail[];
-  notes?: string;
   process_only: boolean;
   /** Already-developed film. The timeline skips the lab step. */
   scans_only: boolean;
@@ -90,10 +88,8 @@ function publicScanProgress(order: FilmOrder): PublicScanProgress[] {
  * only tells the customer that a link was emailed.
  */
 export function serializeOrderForPublicTracking(order: FilmOrder): PublicTrackingOrder {
-  const note = orderNoteForCustomerDisplay(order.notes);
   const rolls = order.roll_details?.map(publicRoll).filter((roll) => roll.film_type && roll.film_process);
   const publicOrder: PublicTrackingOrder = {
-    id: order.id,
     order_number: order.order_number,
     first_name: firstName(order.customer_name),
     status: order.status,
@@ -115,7 +111,6 @@ export function serializeOrderForPublicTracking(order: FilmOrder): PublicTrackin
   if (order.film_stock) publicOrder.film_stock = order.film_stock;
   if (order.prints_4x6) publicOrder.prints_4x6 = true;
   if (rolls && rolls.length > 0) publicOrder.roll_details = rolls;
-  if (note) publicOrder.notes = note;
   return publicOrder;
 }
 

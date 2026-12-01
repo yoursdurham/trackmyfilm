@@ -4,8 +4,8 @@ Paste these into the Supabase dashboard. They are not what the app sends for `/a
 
 | File | Dashboard template | Subject |
 | --- | --- | --- |
-| `magic-link.html` | Magic link | Your Track My Film sign-in link |
-| `confirm-signup.html` | Confirm signup | Confirm your Track My Film account |
+| `magic-link.html` | Magic link | Log in to your account |
+| `confirm-signup.html` | Confirm signup | Log in to your account |
 
 Both include `{{ .ConfirmationURL }}` and `{{ .Token }}`.
 

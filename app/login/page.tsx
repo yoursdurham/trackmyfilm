@@ -10,6 +10,7 @@ import { Loader2, AlertCircle, CheckCircle } from "lucide-react";
 import PublicHeader from "@/components/PublicHeader";
 import RecoverySessionRedirect from "@/components/RecoverySessionRedirect";
 import WindowFrame from "@/components/WindowFrame";
+import { safeNextPath } from "@/lib/auth-redirect";
 
 const fieldClass =
   "h-12 rounded-xl border-neutral-300 bg-white font-jetbrains text-sm text-neutral-900 shadow-none ring-0 focus-visible:border-neutral-900 focus-visible:ring-2 focus-visible:ring-[#C5AED7]";
@@ -23,8 +24,8 @@ const secondaryButton =
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const raw = searchParams.get("redirectTo") || "";
-  const redirectTo = raw.startsWith("/") && !raw.startsWith("//") ? raw : "/dashboard";
+  const origin = typeof window === "undefined" ? "https://trackmyfilm.com" : window.location.origin;
+  const redirectTo = safeNextPath(searchParams.get("redirectTo"), origin) ?? "/dashboard";
 
   const [mode, setMode] = useState<"login" | "forgot">("login");
   const [email, setEmail] = useState("");

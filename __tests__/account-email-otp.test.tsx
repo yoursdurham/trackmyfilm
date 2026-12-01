@@ -54,8 +54,8 @@ describe("account email code", () => {
 
   it("shows the code step only after a link is requested", () => {
     const request = renderToStaticMarkup(<AccountLoginForm linkError={false} />);
-    expect(request).toContain("Email me a link");
-    expect(request).toContain("We&#x27;ll email you a link and a 6-digit code. No password to remember.");
+    expect(request).toContain("Log in to your account");
+    expect(request).toContain("We&#x27;ll email you a link to log in. No password to remember.");
     expect(request).not.toContain("First time here");
     expect(request).not.toContain("free account");
     expect(request).toContain('value=""');
@@ -65,7 +65,7 @@ describe("account email code", () => {
       <AccountLoginForm linkError={false} initialEmail="ada@example.com" />,
     );
     expect(prefilled).toContain('value="ada@example.com"');
-    expect(prefilled).toContain("Email me a link");
+    expect(prefilled).toContain("Log in to your account");
     expect(prefilled).not.toContain("Sending the link");
     expect(prefilled).not.toContain(ACCOUNT_EMAIL_OTP_LABEL);
 
@@ -83,14 +83,14 @@ describe("account email code", () => {
       />,
     );
     expect(step).toContain("Check your email");
-    expect(step).toContain("We sent a sign-in link to");
+    expect(step).toContain("We sent a link to log in to");
     expect(step).toContain("avery.sample@example.com");
     expect(step).toContain("Tap the link, or enter the 6-digit code below.");
     expect(step).toContain(ACCOUNT_EMAIL_OTP_LABEL);
     expect(step).toContain('value="482913"');
     expect(step).toContain('autoComplete="one-time-code"');
     expect(step).toContain('maxLength="6"');
-    expect(step).toContain(">Sign in<");
+    expect(step).toContain(">Log in<");
     expect(step).toContain("Use a different email");
     expect(step).toContain("Resend");
     expect(step).not.toContain("The link in that email");

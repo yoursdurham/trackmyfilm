@@ -30,6 +30,7 @@ describe("embed share photos page", () => {
     expect(html).toContain("background-color: transparent");
     expect(html).toContain(EMBED_PAGE_STYLE);
     expect(html).not.toContain("Log in to view orders");
+    expect(html).not.toContain("Log in to your account");
     expect(html).not.toContain("Track My Film");
     expect(html).not.toContain("Explore Our Services");
   });

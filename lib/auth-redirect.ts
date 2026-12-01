@@ -4,15 +4,28 @@ export const PASSWORD_UPDATE_PATH = "/login/update-password";
 export const ACCOUNT_PATH = "/account";
 export const ACCOUNT_LOGIN_PATH = "/account/login";
 
+const CONTROL_CHARACTERS = /[\u0000-\u001F\u007F]/;
+
 /**
- * Accept only same-site paths. Reject protocol-relative and backslash tricks
- * so the recovery `next` parameter cannot leave trackmyfilm.com.
+ * Accept only same-site paths. Reject protocol-relative URLs, backslashes,
+ * and control characters so `next` and `redirectTo` cannot leave this site.
+ * `new URL` also treats `\` as `/`, which would turn `/\\evil.com` into
+ * another host, so the origin is checked after that parse.
  */
-export function safeNextPath(next: string | null | undefined): string | null {
+export function safeNextPath(
+  next: string | null | undefined,
+  origin = "https://trackmyfilm.com",
+): string | null {
   if (!next) return null;
-  if (!next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
-  if (next.includes("\\") || next.includes("://") || next.includes("\0")) return null;
-  return next;
+  if (CONTROL_CHARACTERS.test(next) || next.includes("\\")) return null;
+  if (!next.startsWith("/") || next.startsWith("//") || next.includes("://")) return null;
+  try {
+    const url = new URL(next, origin);
+    if (url.origin !== origin) return null;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
 }
 
 export function isAccountFlowPath(next: string | null | undefined): boolean {

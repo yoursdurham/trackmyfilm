@@ -8,6 +8,7 @@ import {
   ACCOUNT_EMAIL_OTP_INVALID,
   ACCOUNT_EMAIL_OTP_LABEL,
   ACCOUNT_EMAIL_OTP_LENGTH,
+  ACCOUNT_EMAIL_UNKNOWN_MESSAGE,
   normalizeAccountEmailOtp,
   verifyAccountEmailCode,
 } from "@/lib/account-email-otp";
@@ -51,7 +52,7 @@ export function AccountEmailCodeStep({
       <div className="space-y-2">
         <h2 className="font-jetbrains text-xl font-bold text-neutral-900">Check your email</h2>
         <p className="font-jetbrains text-sm leading-relaxed text-neutral-900" role="status">
-          We sent a sign-in link to <strong className="break-all">{email}</strong>. Tap the link, or enter the 6-digit code below.
+          We sent a link to log in to <strong className="break-all">{email}</strong>. Tap the link, or enter the 6-digit code below.
         </p>
       </div>
       <div className="space-y-2">
@@ -81,7 +82,7 @@ export function AccountEmailCodeStep({
         </p>
       ) : null}
       <button type="submit" disabled={loading || resending || code.length !== ACCOUNT_EMAIL_OTP_LENGTH} className={primaryButton}>
-        {loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Checking the code...</> : "Sign in"}
+        {loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Checking the code...</> : "Log in"}
       </button>
       <p className="text-center">
         <button type="button" onClick={onUseDifferentEmail} className={quietLink}>
@@ -119,15 +120,17 @@ export default function AccountLoginForm({
       body: JSON.stringify({ email }),
     });
     if (!response.ok) {
-      throw new Error("sign-in request failed");
+      throw new Error("log-in request failed");
     }
-    // The body is the same sentence for every address. The code step does not
-    // read it, so a missing account looks the same as a sent link.
-    await response.json().catch(() => null);
+    const body = await response.json().catch(() => null) as { success?: boolean; message?: string } | null;
+    if (body?.success === false) {
+      return body.message || ACCOUNT_EMAIL_UNKNOWN_MESSAGE;
+    }
     setCode("");
     setCodeError(null);
     setMessage(null);
     setStep("code");
+    return null;
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -135,7 +138,8 @@ export default function AccountLoginForm({
     setLoading(true);
     setMessage(null);
     try {
-      await requestLink();
+      const unknown = await requestLink();
+      if (unknown) setMessage(unknown);
     } catch {
       setMessage("Something went wrong. Please try again.");
     } finally {
@@ -147,7 +151,8 @@ export default function AccountLoginForm({
     setResending(true);
     setCodeError(null);
     try {
-      await requestLink();
+      const unknown = await requestLink();
+      if (unknown) setCodeError(unknown);
     } catch {
       setCodeError("Something went wrong. Please try again.");
     } finally {
@@ -202,11 +207,11 @@ export default function AccountLoginForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <p id="account-login-how" className="font-jetbrains text-base leading-relaxed text-neutral-900">
-        We&apos;ll email you a link and a 6-digit code. No password to remember.
+        We&apos;ll email you a link to log in. No password to remember.
       </p>
       {linkError ? (
         <p className="rounded-xl bg-[#DDB1B1] px-3 py-2 font-jetbrains text-sm leading-relaxed text-neutral-900" role="alert">
-          That sign-in link is invalid or has expired. Request a new one.
+          That log-in link is invalid or has expired. Request a new one.
         </p>
       ) : null}
       <div className="space-y-2">
@@ -224,7 +229,7 @@ export default function AccountLoginForm({
         />
       </div>
       <button type="submit" disabled={loading || !email} className={primaryButton}>
-        {loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Sending the link...</> : "Email me a link"}
+        {loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Sending the link...</> : "Log in to your account"}
       </button>
       {message ? (
         <p className="font-jetbrains text-sm leading-relaxed text-neutral-900" role="status">{message}</p>

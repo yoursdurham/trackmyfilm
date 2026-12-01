@@ -26,7 +26,6 @@ import FilmProcessBadge from "@/components/FilmProcessBadge";
 import FilmStockPill from "@/components/FilmStockPill";
 import {
   PUBLIC_ON_HOLD_MESSAGE,
-  orderNoteForCustomerDisplay,
   publicTimelineStatus,
   type PublicTrackingOrder,
 } from "@/lib/tracking-public";
@@ -98,7 +97,6 @@ const scansOnlyStatusSteps: StatusStep[] = [
 
 const SCANS_ONLY_PREVIEW_ORDERS: PublicTrackingOrder[] = [
   {
-    id: "preview-scans-only",
     order_number: "YM-4401",
     first_name: "Avery",
     status: "Received by Yours",
@@ -233,6 +231,13 @@ async function fetchTrackedOrders(search: CommittedSearch): Promise<TrackingResu
   }
 
   const response = await fetch(`/api/orders/track?${params.toString()}`);
+  if (response.status === 429) {
+    const body = await response.json().catch(() => null) as { error?: unknown } | null;
+    const message = typeof body?.error === "string" && body.error.trim()
+      ? body.error.trim()
+      : "You've looked up a lot of orders. Please wait a few minutes and try again.";
+    throw new Error(message);
+  }
   if (!response.ok) {
     throw new Error("Failed to fetch orders");
   }
@@ -295,6 +300,7 @@ export default function TrackingHome({
     data,
     isLoading,
     isError,
+    error,
   } = useQuery<TrackingResult>({
     queryKey: ["trackOrders", committed],
     queryFn: () => fetchTrackedOrders(committed as CommittedSearch),
@@ -359,11 +365,12 @@ export default function TrackingHome({
   };
 
   const handleResendDownloadLink = async (order: PublicTrackingOrder) => {
-    if (resendInFlight.current.has(order.id) || (resendCooldowns[order.id] ?? 0) > 0) return;
+    const orderKey = order.order_number;
+    if (resendInFlight.current.has(orderKey) || (resendCooldowns[orderKey] ?? 0) > 0) return;
 
-    resendInFlight.current.add(order.id);
-    setResendingOrderId(order.id);
-    setResendMessages((current) => ({ ...current, [order.id]: "" }));
+    resendInFlight.current.add(orderKey);
+    setResendingOrderId(orderKey);
+    setResendMessages((current) => ({ ...current, [orderKey]: "" }));
 
     try {
       const response = await fetch("/api/resend-link", {
@@ -378,19 +385,19 @@ export default function TrackingHome({
       const body = await response.json().catch(() => null) as { message?: string } | null;
       setResendMessages((current) => ({
         ...current,
-        [order.id]: body?.message || RESEND_LINK_FALLBACK,
+        [orderKey]: body?.message || RESEND_LINK_FALLBACK,
       }));
       setResendCooldowns((current) => ({
         ...current,
-        [order.id]: RESEND_LINK_COOLDOWN_SECONDS,
+        [orderKey]: RESEND_LINK_COOLDOWN_SECONDS,
       }));
     } catch {
       setResendMessages((current) => ({
         ...current,
-        [order.id]: RESEND_LINK_FALLBACK,
+        [orderKey]: RESEND_LINK_FALLBACK,
       }));
     } finally {
-      resendInFlight.current.delete(order.id);
+      resendInFlight.current.delete(orderKey);
       setResendingOrderId(null);
     }
   };
@@ -481,7 +488,11 @@ export default function TrackingHome({
                 <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#DDB1B1]">
                   <Film className="h-8 w-8 text-neutral-900" />
                 </div>
-                <p className="text-base leading-relaxed text-neutral-900">Please try again in a moment.</p>
+                <p className="text-base leading-relaxed text-neutral-900">
+                  {error instanceof Error && error.message !== "Failed to fetch orders"
+                    ? error.message
+                    : "Please try again in a moment."}
+                </p>
               </WindowFrame>
             </motion.div>
           ) : hasSearched && orders.length === 0 ? (
@@ -525,11 +536,10 @@ export default function TrackingHome({
                 const processOnlyOrder = order.process_only;
                 const scansOnlyOrder = order.scans_only;
                 const partialProgress = order.scan_progress;
-                const customerOrderNote = orderNoteForCustomerDisplay(order.notes);
 
                 return (
                 <WindowFrame
-                  key={order.id}
+                  key={order.order_number}
                   title={`Order #${order.order_number}`}
                   titleAs="h2"
                   className="w-full min-w-0 max-w-full"
@@ -624,7 +634,7 @@ export default function TrackingHome({
                         </p>
                         {order.roll_details.map((roll, index) => (
                           <div
-                            key={`${order.id}-roll-${index}`}
+                            key={`${order.order_number}-roll-${index}`}
                             className="flex flex-wrap items-center gap-2 text-sm"
                           >
                             <span className="min-w-[44px] text-base leading-relaxed text-neutral-900">
@@ -684,17 +694,6 @@ export default function TrackingHome({
                       </div>
                     ) : null}
 
-                    {customerOrderNote ? (
-                      <div className="mt-4 space-y-2 border-t border-slate-100 pt-4">
-                        <p className="font-jetbrains text-xs font-bold uppercase tracking-wide text-neutral-900">
-                          Order notes
-                        </p>
-                        <p className="whitespace-pre-wrap text-base leading-relaxed text-neutral-900">
-                          {customerOrderNote}
-                        </p>
-                      </div>
-                    ) : null}
-
                     {(() => {
                       const hasPrints = order.roll_details?.some(roll => roll.prints_4x6) || order.prints_4x6;
                       return !hasPrints ? (
@@ -729,25 +728,25 @@ export default function TrackingHome({
                           type="button"
                           onClick={() => handleResendDownloadLink(order)}
                           disabled={
-                            resendingOrderId === order.id ||
-                            (resendCooldowns[order.id] ?? 0) > 0
+                            resendingOrderId === order.order_number ||
+                            (resendCooldowns[order.order_number] ?? 0) > 0
                           }
                           className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-neutral-900 bg-white px-4 py-3 font-jetbrains text-sm font-bold text-neutral-900 transition-colors hover:bg-[#FFF6D3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          {resendingOrderId === order.id ? (
+                          {resendingOrderId === order.order_number ? (
                             <Loader2 className="h-5 w-5 animate-spin" />
                           ) : (
                             <Mail className="h-5 w-5" />
                           )}
-                          {(resendCooldowns[order.id] ?? 0) > 0
-                            ? `Resend in ${resendCooldowns[order.id]}s`
+                          {(resendCooldowns[order.order_number] ?? 0) > 0
+                            ? `Resend in ${resendCooldowns[order.order_number]}s`
                             : "Resend Download Link"}
                         </button>
-                        {resendMessages[order.id] ? (
+                        {resendMessages[order.order_number] ? (
                           <p
                             className="text-center text-base leading-relaxed text-neutral-900"
                           >
-                            {resendMessages[order.id]}
+                            {resendMessages[order.order_number]}
                           </p>
                         ) : null}
                       </div>

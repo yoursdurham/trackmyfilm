@@ -5,6 +5,7 @@ import { cachedDisplaySnapshot, readDisplayCache, subscribeDisplayCache, writeDi
 import {
   displayConfigContentKey,
   isDisplayConfig,
+  normalizeDisplayConfig,
   reconcileDisplayConfig,
   type ReconcileDisplayResult,
 } from "@/lib/display-config";
@@ -326,11 +327,12 @@ export default function DisplayPlayer({
         }
         const body: unknown = await response.json();
         if (!isDisplayConfig(body)) return "ok";
+        const config = normalizeDisplayConfig(body);
         const nowMs = Date.now();
         if (displayNeedsReload({
           loadedBuildId,
-          payloadBuildId: body.buildId,
-          mode: payloadRef.current?.mode ?? body.mode,
+          payloadBuildId: config.buildId,
+          mode: payloadRef.current?.mode ?? config.mode,
           now: nowMs,
           lastReloadAt: lastReloadAt(),
         })) {
@@ -340,11 +342,11 @@ export default function DisplayPlayer({
           return "stop";
         }
         const configChanged = previousConfig !== null && (
-          displayConfigContentKey(previousConfig) !== displayConfigContentKey(body)
-          || previousConfig.menuRevision !== body.menuRevision
+          displayConfigContentKey(previousConfig) !== displayConfigContentKey(config)
+          || previousConfig.menuRevision !== config.menuRevision
         );
         if (configChanged) noteContentSuccess();
-        if (previousConfig && previousConfig.menuRevision !== body.menuRevision && modes?.film_menu) {
+        if (previousConfig && previousConfig.menuRevision !== config.menuRevision && modes?.film_menu) {
           const nextModes = { ...modes };
           delete nextModes.film_menu;
           modes = nextModes;
@@ -352,7 +354,7 @@ export default function DisplayPlayer({
         const currentPayload = payloadRef.current;
         const result = reconcileDisplayConfig({
           slug,
-          config: body,
+          config,
           now: new Date(),
           current: currentPayload && contentFetchedAt !== null
             ? { payload: currentPayload, fetchedAt: contentFetchedAt }
@@ -362,7 +364,7 @@ export default function DisplayPlayer({
           openSignStats,
         });
         const willFetch = result.fetchContent;
-        if (result.payload || !result.fetchContent) previousConfig = body;
+        if (result.payload || !result.fetchContent) previousConfig = config;
         followConfig(result);
         if (willFetch) {
           bypassNext = true;
@@ -375,7 +377,7 @@ export default function DisplayPlayer({
             bypassCache: true,
           }, "config");
           if (outcome === "ok") {
-            previousConfig = body;
+            previousConfig = config;
             const shown = payloadRef.current;
             if (shown && !cancelled && !reloading) arm(shown.mode, contentFetchedAt, false);
           }

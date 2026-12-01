@@ -24,6 +24,7 @@ Run these in order in: **Supabase Dashboard → SQL Editor → New Query**
 | `030_rls_auth_initplan.sql` | Recreates the customer read policies so `auth.jwt()` runs once per query, and adds an expression index on `lower(trim(customers.email))`. | Yes — after 023, when the database advisor warns that those policies re-check auth on every row. Safe to run again. The app does not run this file. |
 | `031_squarespace_pos_customer_link.sql` | Lets a Squarespace draft have a blank customer name, stores `customer_id` when the order email matches a customer, and stores `squarespace_channel` (`web` or `pos`). | Yes — before Check Squarespace can save POS orders or a blank name. Until it runs, Check Squarespace reports that this file still needs to be run. Safe to run again. The app does not run this file. |
 | `033_marketing_email.sql` | Marketing subscriptions, segments, campaigns, automations, deliveries, and audit tables. Starters stay off. Does not email anyone. Skips `032`, which belongs to the unmerged rewards work. | Yes — before Marketing → Email can save anything. Run it yourself in the SQL editor. Safe to run again. The app does not run this file. |
+| `034_public_order_track_rate_limits.sql` | Per-IP counters for public order tracking, about 10 lookups every 10 minutes. anon and authenticated cannot read the table. | Yes — so the cap is shared across servers. Until it runs, each server keeps its own cap. Safe to run again. The app does not run this file. |
 
 ## Notes
 

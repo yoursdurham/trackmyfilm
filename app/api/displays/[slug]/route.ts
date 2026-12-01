@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/api-auth";
+import { isStaffRequest, requireAuth } from "@/lib/api-auth";
 import { updateDisplay } from "@/lib/db";
 import { clearFilmDeparturesCache } from "@/lib/film-departures-cache";
 import { clearFilmMenuCache } from "@/lib/film-menu-cache";
@@ -48,13 +48,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
 
   const url = new URL(req.url);
   const preview = url.searchParams.get("preview") === "1";
-  const force = url.searchParams.get(DISPLAY_REFRESH_QUERY) === "1";
+  const refreshRequested = url.searchParams.get(DISPLAY_REFRESH_QUERY) === "1";
+  const force = refreshRequested && await isStaffRequest();
   const now = displayNow();
   const fresh = preview || force;
 
   try {
-    // Routine polls reuse the data-cached row. A forced refresh or a staff
-    // preview reads Supabase and skips the in-memory film copies.
+    // Routine polls reuse the data-cached row. A signed-in staff refresh or a
+    // staff preview reads Supabase and skips the in-memory film copies.
+    // A public ?refresh=1 is ignored.
     if (fresh) {
       clearFilmMenuCache();
       clearFilmMetricsCache();

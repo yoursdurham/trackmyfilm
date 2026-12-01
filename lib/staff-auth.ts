@@ -13,8 +13,8 @@ export function parseEmailAllowlist(raw: string | undefined): string[] {
 }
 
 /**
- * null when STAFF_EMAILS is missing or empty. An empty list is treated as
- * unset so a blank deploy cannot lock the shop out.
+ * null when STAFF_EMAILS is missing or empty. Callers must fail closed:
+ * an unset list does not make every signed-in user staff.
  */
 export function staffEmailAllowlist(): string[] | null {
   const raw = process.env.STAFF_EMAILS;
@@ -33,14 +33,13 @@ export function isCustomerAccountTester(email: string | null | undefined): boole
 export function isStaffEmail(email: string | null | undefined): boolean {
   const allowlist = staffEmailAllowlist();
   if (!allowlist) {
-    if (isCustomerAccountTester(email)) return false;
     if (!staffAllowlistWarningLogged) {
       staffAllowlistWarningLogged = true;
       console.warn(
-        "[auth] STAFF_EMAILS is not set. Any signed-in user is treated as staff until this env var is configured. Addresses in CUSTOMER_ACCOUNT_TESTERS are not staff."
+        "[auth] STAFF_EMAILS is not set. No signed-in user is treated as staff until this env var lists the shop's email addresses."
       );
     }
-    return true;
+    return false;
   }
   if (!email) return false;
   return allowlist.includes(email.trim().toLowerCase());
