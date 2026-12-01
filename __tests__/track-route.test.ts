@@ -6,6 +6,14 @@ const mockGetOrderByNumberAndEmail = vi.fn();
 const mockGetCustomerByEmail = vi.fn();
 const mockGetOrdersByCustomerId = vi.fn();
 
+const mockTrackLimited = vi.fn(async (_ip: string) => false);
+
+vi.mock("@/lib/order-track-rate-limit", () => ({
+  isOrderTrackRateLimited: (ip: string) => mockTrackLimited(ip),
+  ORDER_TRACK_RATE_LIMIT_MESSAGE:
+    "You've looked up a lot of orders. Please wait a few minutes and try again.",
+}));
+
 vi.mock("@/lib/db", () => ({
   getOrderByNumber: (...args: unknown[]) => mockGetOrderByNumber(...args),
   getOrderByNumberAndEmail: (...args: unknown[]) => mockGetOrderByNumberAndEmail(...args),
@@ -14,6 +22,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { GET as trackOrder } from "@/app/api/orders/track/route";
+import { ORDER_TRACK_RATE_LIMIT_MESSAGE } from "@/lib/order-track-rate-limit";
 
 const fullOrder: FilmOrder = {
   id: "order-1",
@@ -62,6 +71,7 @@ const customer = {
 describe("GET /api/orders/track", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockTrackLimited.mockResolvedValue(false);
     mockGetOrderByNumber.mockImplementation(async (orderNumber: string) => (
       orderNumber === "1034" || orderNumber === "01034" ? fullOrder : null
     ));
@@ -119,7 +129,8 @@ describe("GET /api/orders/track", () => {
     expect(body).toHaveLength(1);
     expect(body[0].first_name).toBe("Ada");
     expect(body[0].order_number).toBe("1034");
-    expect(body[0].notes).toBe("Leave with the front desk");
+    expect(body[0]).not.toHaveProperty("notes");
+    expect(body[0]).not.toHaveProperty("id");
     expect(body[0].status_history).toEqual([
       { status: "Received by Yours", changed_at: "2026-04-01T15:00:00.000Z" },
     ]);
@@ -137,6 +148,8 @@ describe("GET /api/orders/track", () => {
     expect(serialized).not.toContain("919-555");
     expect(serialized).not.toContain("staff should not");
     expect(serialized).not.toContain("lab only");
+    expect(serialized).not.toContain("Leave with the front desk");
+    expect(serialized).not.toContain("order-1");
     expect(body[0]).not.toHaveProperty("customer");
     expect(body[0]).not.toHaveProperty("customer_email");
     expect(body[0]).not.toHaveProperty("customer_id");
@@ -173,5 +186,16 @@ describe("GET /api/orders/track", () => {
     const wildcard = await trackOrder(new Request("http://localhost/api/orders/track?email=%25"));
     expect(await wildcard.json()).toEqual({ first_name: null, orders: [] });
     expect(mockGetOrdersByCustomerId).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops a visitor after too many lookups and does not read another order", async () => {
+    mockTrackLimited.mockResolvedValue(true);
+    const res = await trackOrder(new Request("http://localhost/api/orders/track?order_number=1034", {
+      headers: { "x-forwarded-for": "203.0.113.10" },
+    }));
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: ORDER_TRACK_RATE_LIMIT_MESSAGE });
+    expect(mockGetOrderByNumber).not.toHaveBeenCalled();
+    expect(mockTrackLimited).toHaveBeenCalledWith("203.0.113.10");
   });
 });

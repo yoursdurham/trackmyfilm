@@ -54,7 +54,6 @@ describe("serializeOrderForPublicTracking", () => {
   it("returns only the fields the tracking page renders", () => {
     const publicOrder = serializeOrderForPublicTracking(order);
     expect(publicOrder).toEqual({
-      id: "1",
       order_number: "JE1",
       first_name: "Jane",
       status: "Received at Lab",
@@ -79,7 +78,6 @@ describe("serializeOrderForPublicTracking", () => {
           scan_size: "Standard",
         },
       ],
-      notes: "Please push",
       process_only: false,
       scans_only: false,
       scan_progress: [
@@ -97,6 +95,9 @@ describe("serializeOrderForPublicTracking", () => {
     expect(publicOrder).not.toHaveProperty("scan_notes");
     expect(publicOrder).not.toHaveProperty("email_status");
     expect(publicOrder).not.toHaveProperty("wetransfer_link");
+    expect(publicOrder).not.toHaveProperty("id");
+    expect(publicOrder).not.toHaveProperty("notes");
+    expect(JSON.stringify(publicOrder)).not.toContain("Please push");
   });
 
   it("tells the customer we are checking and never sends the hold reason", () => {
@@ -119,9 +120,10 @@ describe("serializeOrderForPublicTracking", () => {
     expect(publicTimelineStatus({ ...parked, status_history: [] })).toBeNull();
   });
 
-  it("keeps a customer-facing note and drops blank ones", () => {
-    expect(serializeOrderForPublicTracking({ ...order, notes: "  hello  " }).notes).toBe("hello");
-    expect(serializeOrderForPublicTracking({ ...order, notes: "   " }).notes).toBeUndefined();
+  it("does not send order notes", () => {
+    expect(serializeOrderForPublicTracking({ ...order, notes: "  hello  " })).not.toHaveProperty("notes");
+    expect(serializeOrderForPublicTracking({ ...order, notes: "   " })).not.toHaveProperty("notes");
+    expect(JSON.stringify(serializeOrderForPublicTracking(order))).not.toContain("Please push");
   });
 });
 

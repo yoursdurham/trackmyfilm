@@ -15,9 +15,9 @@ describe("film drop account block", () => {
     expect(html).toContain("YOUR FILM, ALL TOGETHER");
     expect(html).toContain("Keep track of every roll");
     expect(html).toContain(
-      "Create a free Track My Film account to see all your orders and the film stocks you've shot in one place.",
+      "Log in to your account at Yours, to see all your orders and the film stocks you've shot in one place.",
     );
-    expect(html).toContain("Create your account →");
+    expect(html).toContain("Log in to your account →");
     expect(html).toContain('bgcolor="#F3E4D0"');
     expect(html).toContain("background-color:#F3E4D0");
     expect(html).toContain("linear-gradient(128deg,#DDB1B1 0%,#F4E4C4 48%,#A1CC93 100%)");

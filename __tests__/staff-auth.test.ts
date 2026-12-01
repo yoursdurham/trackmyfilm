@@ -64,16 +64,19 @@ describe("requireAuth", () => {
     if (res instanceof Response) expect(res.status).toBe(401);
   });
 
-  it("allows any signed-in user when STAFF_EMAILS is unset and warns once", async () => {
+  it("treats nobody as staff when STAFF_EMAILS is unset and warns once", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     authState.user = { id: "user-1", email: "stranger@example.com" };
 
     const first = await requireAuth();
     const second = await requireAuth();
 
-    expect(first).toEqual({ id: "user-1", email: "stranger@example.com" });
-    expect(second).toEqual({ id: "user-1", email: "stranger@example.com" });
+    expect(first).toBeInstanceOf(Response);
+    expect(second).toBeInstanceOf(Response);
+    if (first instanceof Response) expect(first.status).toBe(403);
+    if (second instanceof Response) expect(second.status).toBe(403);
     expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain("STAFF_EMAILS is not set");
     warn.mockRestore();
   });
 
@@ -198,10 +201,12 @@ describe("staff pages", () => {
 
     authState.signOut.mockClear();
     authState.user = { id: "stranger", email: "stranger@example.com" };
+    resetStaffAuthWarningsForTests();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const other = await proxy(new NextRequest("http://localhost/dashboard"));
-    expect(authState.signOut).not.toHaveBeenCalled();
-    expect(other.headers.get("location")).toBeNull();
+    expect(authState.signOut).toHaveBeenCalledTimes(1);
+    expect(other.headers.get("location")).toContain("error=not-staff");
+    expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
 

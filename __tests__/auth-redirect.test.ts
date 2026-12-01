@@ -13,4 +13,13 @@ describe("safeNextPath", () => {
     expect(safeNextPath("/\\evil.example")).toBeNull();
     expect(safeNextPath(null)).toBeNull();
   });
+
+  it("rejects backslashes, control characters, and other origins", () => {
+    const origin = "https://trackmyfilm.com";
+    expect(safeNextPath("/\t/evil.com", origin)).toBeNull();
+    expect(safeNextPath("/\\evil.com", origin)).toBeNull();
+    expect(safeNextPath("//evil.com", origin)).toBeNull();
+    expect(safeNextPath("https://evil.com", origin)).toBeNull();
+    expect(safeNextPath("/dashboard?tab=orders", origin)).toBe("/dashboard?tab=orders");
+  });
 });

@@ -1,13 +1,14 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isAccountEmailOtp } from "@/lib/account-email-otp";
 import { RETAIL_HOURS_LABEL } from "@/lib/shop-hours";
+import { emailsMatchExact, exactEmailIlikePattern } from "@/lib/validation";
 
-export const ACCOUNT_SIGN_IN_SUBJECT = "Your Track My Film sign-in link";
+export const ACCOUNT_SIGN_IN_SUBJECT = "Log in to your account";
 
-const HEADING = "Sign in to Track My Film";
+const HEADING = "Log in to your account";
 const INTRO =
-  "Tap the button below, or enter the 6-digit code on the sign-in page. Each works once and expires in 1 hour.";
-const BUTTON_LABEL = "Sign in →";
+  "We'll email you a link to log in. Tap the button, or enter the 6-digit code on the log-in page. Each works once and expires in 1 hour.";
+const BUTTON_LABEL = "Log in to your account →";
 const IGNORE = "Didn't ask for this? You can ignore this email.";
 const CODE_CAPTION = "Or enter this code:";
 const LOGO_URL = "https://trackmyfilm.com/logo.png";
@@ -54,16 +55,12 @@ export function supabaseMagicLinkEmailHtml(): string {
   return accountSignInEmailHtml("{{ .ConfirmationURL }}", LOGO_URL, "{{ .Token }}");
 }
 
-/** Dashboard template for Authentication → Emails → Confirm signup. */
+/**
+ * Dashboard template for Authentication → Emails → Confirm signup.
+ * Open sign-up is off. This copy only offers a log-in link.
+ */
 export function supabaseConfirmSignupEmailHtml(): string {
-  return accountAuthEmailHtml({
-    heading: "Confirm your Track My Film account",
-    intro: "Tap the button below to confirm your email, or enter the 6-digit code on the sign-in page. Each works once and expires in 1 hour.",
-    buttonLabel: "Confirm email →",
-    confirmUrl: "{{ .ConfirmationURL }}",
-    logoUrl: LOGO_URL,
-    code: "{{ .Token }}",
-  });
+  return accountSignInEmailHtml("{{ .ConfirmationURL }}", LOGO_URL, "{{ .Token }}");
 }
 
 function accountAuthEmailHtml({
@@ -162,7 +159,7 @@ export function accountSignInEmailText(confirmUrl: string, code?: string): strin
     "",
     INTRO,
     "",
-    `Sign in: ${confirmUrl}`,
+    `Log in to your account: ${confirmUrl}`,
     ...(code ? ["", `${CODE_CAPTION} ${code}`] : []),
     "",
     IGNORE,
@@ -171,17 +168,80 @@ export function accountSignInEmailText(confirmUrl: string, code?: string): strin
   ].join("\n");
 }
 
+export type AccountSignInDelivery = "sent" | "unknown" | "skipped";
+
+type EmailRow = { email?: string | null; customer_email?: string | null };
+
+function userIsMissing(message: string | undefined): boolean {
+  if (!message) return false;
+  return /not found/i.test(message) || /unable to find user/i.test(message);
+}
+
+/**
+ * True when this address is already a customer or is on an order.
+ * null means the lookup failed, so the caller must not create an auth user.
+ */
+async function knownCustomerEmail(supabase: SupabaseClient, email: string): Promise<boolean | null> {
+  const pattern = exactEmailIlikePattern(email);
+  const customers = await supabase.from("customers").select("email").ilike("email", pattern).limit(20);
+  if (customers.error) {
+    console.error("[account/sign-in] Could not check customers:", customers.error.message);
+    return null;
+  }
+  if ((customers.data as EmailRow[] | null)?.some((row) => emailsMatchExact(row.email, email))) return true;
+
+  const orders = await supabase.from("film_orders").select("customer_email").ilike("customer_email", pattern).limit(20);
+  if (orders.error) {
+    console.error("[account/sign-in] Could not check orders:", orders.error.message);
+    return null;
+  }
+  return (orders.data as EmailRow[] | null)?.some((row) => emailsMatchExact(row.customer_email, email)) ?? false;
+}
+
+async function magicLinkForKnownEmail(
+  supabase: SupabaseClient,
+  email: string,
+  redirectTo: string,
+) {
+  const first = await supabase.auth.admin.generateLink({
+    type: "magiclink",
+    email,
+    options: { redirectTo },
+  });
+  if (!userIsMissing(first.error?.message)) return first;
+
+  const created = await supabase.auth.admin.createUser({
+    email,
+    email_confirm: true,
+  });
+  if (created.error && !/already/i.test(created.error.message)) {
+    console.error("[account/sign-in]", created.error.message);
+    return first;
+  }
+  return supabase.auth.admin.generateLink({
+    type: "magiclink",
+    email,
+    options: { redirectTo },
+  });
+}
+
 /**
  * Mints a magic link without asking Supabase to send mail, then delivers it
  * with Resend. signInWithOtp would hand the message to Auth's mailer.
+ * Open sign-up is off. A new auth user is created with the admin API only
+ * after this address is already a customer or on an order.
  */
-export async function sendAccountSignInEmail(email: string, origin: string): Promise<void> {
+export async function sendAccountSignInEmail(
+  email: string,
+  origin: string,
+  options?: { requireKnownCustomer?: boolean },
+): Promise<AccountSignInDelivery> {
   const apiKey = process.env.RESEND_API_KEY;
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!apiKey || !supabaseUrl || !serviceKey) {
-    console.error("[account/sign-in] Resend or Supabase service role is not configured, so no sign-in link was sent.");
-    return;
+    console.error("[account/sign-in] Resend or Supabase service role is not configured, so no log-in link was sent.");
+    return "skipped";
   }
 
   try {
@@ -189,16 +249,17 @@ export async function sendAccountSignInEmail(email: string, origin: string): Pro
     const supabase = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data, error } = await supabase.auth.admin.generateLink({
-      type: "magiclink",
-      email,
-      options: { redirectTo },
-    });
+    if (options?.requireKnownCustomer) {
+      const known = await knownCustomerEmail(supabase, email);
+      if (known === null) return "skipped";
+      if (!known) return "unknown";
+    }
+    const { data, error } = await magicLinkForKnownEmail(supabase, email, redirectTo);
     const tokenHash = data?.properties?.hashed_token;
     const emailOtp = data?.properties?.email_otp ?? "";
     if (error || !tokenHash) {
       console.error("[account/sign-in]", error?.message ?? "magic link was not created");
-      return;
+      return "skipped";
     }
     const code = isAccountEmailOtp(emailOtp) ? emailOtp : undefined;
     if (!code) {
@@ -223,9 +284,12 @@ export async function sendAccountSignInEmail(email: string, origin: string): Pro
     });
     if (!resendRes.ok) {
       const detail = await resendRes.text();
-      console.error("[account/sign-in] Resend rejected the sign-in email:", resendRes.status, detail.slice(0, 300));
+      console.error("[account/sign-in] Resend rejected the log-in email:", resendRes.status, detail.slice(0, 300));
+      return "skipped";
     }
+    return "sent";
   } catch (error) {
-    console.error("[account/sign-in]", error instanceof Error ? error.message : "sign-in email failed");
+    console.error("[account/sign-in]", error instanceof Error ? error.message : "log-in email failed");
+    return "skipped";
   }
 }

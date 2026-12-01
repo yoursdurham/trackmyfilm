@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 export const VIEW_ALL_ORDERS_LABEL = "View all your orders";
-export const LOG_IN_TO_VIEW_ORDERS_LABEL = "Log in to view orders";
+export const LOG_IN_TO_VIEW_ORDERS_LABEL = "Log in to your account";
 
 /** Signed-in customers open their account. Everyone else starts at the magic-link page. */
 export function trackingAccountHref(signedIn: boolean): "/account" | "/account/login" {

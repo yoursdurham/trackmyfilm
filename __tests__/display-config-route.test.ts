@@ -26,6 +26,12 @@ vi.mock("@/lib/film-menu-cache", () => ({
   },
 }));
 
+const mockAgenda = vi.fn();
+
+vi.mock("@/lib/studio-calendar-cache", () => ({
+  getCachedStudioAgenda: (...args: unknown[]) => mockAgenda(...args),
+}));
+
 import { GET } from "@/app/api/displays/[slug]/config/route";
 import { displayBuildId } from "@/lib/display";
 
@@ -62,6 +68,7 @@ describe("GET /api/displays/:slug/config", () => {
     vi.clearAllMocks();
     mockGetDisplayBySlug.mockResolvedValue(row);
     mockTouch.mockResolvedValue(true);
+    mockAgenda.mockReset();
   });
 
   afterEach(() => {
@@ -86,6 +93,9 @@ describe("GET /api/displays/:slug/config", () => {
     });
     expect(JSON.stringify(body)).not.toMatch(/secret@|customer_email/);
     expect(body).not.toHaveProperty("last_seen");
+    expect(body).not.toHaveProperty("studioInfoLines");
+    expect(body).not.toHaveProperty("studioCheckoutLines");
+    expect(mockAgenda).not.toHaveBeenCalled();
     expect(mockTouch).not.toHaveBeenCalled();
     expect(mockGetDisplayBySlug).toHaveBeenCalledTimes(1);
   });
@@ -109,6 +119,49 @@ describe("GET /api/displays/:slug/config", () => {
     expect(body.openSignMode).toBe("off");
     expect(body.showOpenSign).toBe(false);
     expect(body.openSignUntil).toBeNull();
+  });
+
+  it("leaves studio lines off a front-window film stats screen", async () => {
+    mockGetDisplayBySlug.mockResolvedValue({
+      ...row,
+      mode: "film_stats",
+      studio_info_lines: ["Wi-Fi: ExampleNet, password example123"],
+      studio_checkout_lines: ["Press the lock on the door on your way out."],
+    });
+    const body = await (await get()).json();
+    expect(body.mode).toBe("film_stats");
+    expect(body).not.toHaveProperty("studioInfoLines");
+    expect(body).not.toHaveProperty("studioCheckoutLines");
+    expect(JSON.stringify(body)).not.toContain("example123");
+    expect(JSON.stringify(body)).not.toContain("lock");
+  });
+
+  it("keeps guest lines on the studio welcome screen and drops checkout lines", async () => {
+    mockGetDisplayBySlug.mockResolvedValue({
+      ...row,
+      slug: "studio-vertical",
+      mode: "film_stats",
+      show_studio_bookings: true,
+      studio_info_lines: ["Wi-Fi: ExampleNet, password example123"],
+      studio_checkout_lines: ["Press the lock on the door on your way out."],
+    });
+    mockAgenda.mockResolvedValue({
+      bookings: [],
+      input: {
+        welcome: {
+          firstName: "Faith",
+          sessionType: "1 Hour Session",
+          start: "2:00 PM",
+          end: "3:00 PM",
+        },
+      },
+      status: { configured: true, connected: true, bookingsLeftToday: 1, nextBookingStart: "2:00 PM" },
+    });
+    const body = await (await get("studio-vertical")).json();
+    expect(body.mode).toBe("film_stats");
+    expect(body.studioInfoLines).toEqual(["Wi-Fi: ExampleNet, password example123"]);
+    expect(body).not.toHaveProperty("studioCheckoutLines");
+    expect(mockAgenda).toHaveBeenCalled();
   });
 
   it("does not look up a malformed slug", async () => {

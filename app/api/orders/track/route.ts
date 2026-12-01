@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import { getCustomerByEmail, getOrderByNumber, getOrderByNumberAndEmail, getOrdersByCustomerId } from "@/lib/db";
+import { isOrderTrackRateLimited, ORDER_TRACK_RATE_LIMIT_MESSAGE } from "@/lib/order-track-rate-limit";
 import { emailsMatchExact, normalizeEmail, normalizeOrderNumber } from "@/lib/validation";
 import { customerFirstName, serializeOrderForPublicTracking } from "@/lib/tracking-public";
+
+function clientIp(req: Request) {
+  const forwardedFor = req.headers.get("x-forwarded-for");
+  const forwardedIp = forwardedFor?.split(",")[0]?.trim();
+  return forwardedIp || req.headers.get("x-real-ip") || "unknown";
+}
 
 function notFoundOrder() {
   return NextResponse.json([]);
@@ -13,6 +20,10 @@ function notFoundEmailLookup() {
 
 export async function GET(req: Request) {
   try {
+    if (await isOrderTrackRateLimited(clientIp(req))) {
+      return NextResponse.json({ error: ORDER_TRACK_RATE_LIMIT_MESSAGE }, { status: 429 });
+    }
+
     const { searchParams } = new URL(req.url);
     const orderNumberRaw = searchParams.get("order_number");
     const emailRaw = searchParams.get("email");

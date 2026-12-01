@@ -57,8 +57,8 @@ export function starterAutomations(): AutomationDefinition[] {
       previewText: "Your account can keep this drop-off with the next one.",
       blocks: blocks(
         "Your film is with us",
-        "We have a drop-off for this email. Your account can keep that order with the next one, and show the film stocks you have shot.\n\nIf you would rather not make an account, you can ignore this.",
-        "Create your account",
+        "We have a drop-off for this email. Your account can keep that order with the next one, and show the film stocks you have shot.\n\nIf you would rather not log in, you can ignore this.",
+        "Log in to your account",
         "https://trackmyfilm.com/account/login",
       ),
       plainText: "",

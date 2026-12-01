@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
-import { displayBuildId, isDisplaySlug } from "@/lib/display";
-import { toDisplayConfig } from "@/lib/display-config";
+import { displayBuildId, isDisplaySlug, resolveDisplayState } from "@/lib/display";
+import { toDisplayConfig, toPublicDisplayConfig } from "@/lib/display-config";
+import { displayNow } from "@/lib/display-clock";
 import { getCachedFilmMenuRevision, readKioskDisplay } from "@/lib/display-row-cache";
+import { displayShowsStudioBookings } from "@/lib/display-screen";
+import { getCachedStudioAgenda } from "@/lib/studio-calendar-cache";
 
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, {
@@ -27,7 +30,23 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
       getCachedFilmMenuRevision(),
     ]);
     if (!row) return json({ error: "Unknown screen" }, 404);
-    return json(toDisplayConfig(row, displayBuildId(), menuRevision));
+    const now = displayNow();
+    let studio = null;
+    if (displayShowsStudioBookings(row)) {
+      try {
+        const agenda = await getCachedStudioAgenda(now);
+        studio = agenda.input;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "calendar unavailable";
+        console.error("[GET /api/displays/:slug/config] studio schedule unavailable", message);
+      }
+    }
+    const activeMode = resolveDisplayState({
+      display: row,
+      now,
+      ...(studio ? { studio } : {}),
+    }).mode;
+    return json(toPublicDisplayConfig(toDisplayConfig(row, displayBuildId(), menuRevision), activeMode));
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Unknown error";
     console.error("[GET /api/displays/:slug/config]", message);

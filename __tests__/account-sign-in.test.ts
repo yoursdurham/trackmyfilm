@@ -7,10 +7,16 @@ const generateLink = vi.hoisted(() => vi.fn(async (): Promise<{
   data: { properties: { hashed_token: "hashed-token", email_otp: "482913" } },
   error: null,
 })));
+const createUser = vi.hoisted(() => vi.fn(async () => ({
+  data: { user: { id: "user-1" } },
+  error: null as { message: string } | null,
+})));
+const signUp = vi.hoisted(() => vi.fn());
+const customerLookup = vi.hoisted(() => ({ result: "known" as "known" | "missing" | "error" }));
 const from = vi.hoisted(() => vi.fn());
 const rpc = vi.hoisted(() => vi.fn());
 const createClient = vi.hoisted(() => vi.fn(() => ({
-  auth: { admin: { generateLink } },
+  auth: { admin: { generateLink, createUser }, signUp },
   from,
   rpc,
 })));
@@ -21,7 +27,30 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 
 import { ACCOUNT_SIGN_IN_SUBJECT } from "../lib/account-sign-in-email";
+import { ACCOUNT_EMAIL_UNKNOWN_MESSAGE } from "../lib/account-email-otp";
 import { ACCOUNT_SIGN_IN_MESSAGE, POST, resetAccountSignInStateForTests } from "../app/api/account/sign-in/route";
+
+function customerQuery(table: string) {
+  let pattern = "";
+  const chain = {
+    select() { return chain; },
+    ilike(_column: string, value: string) {
+      pattern = value;
+      return chain;
+    },
+    limit() {
+      if (customerLookup.result === "error") {
+        return Promise.resolve({ data: null, error: { message: "db down" } });
+      }
+      if (customerLookup.result === "missing" || table !== "customers") {
+        return Promise.resolve({ data: [], error: null });
+      }
+      const email = pattern.replace(/\\([\\%_])/g, "$1");
+      return Promise.resolve({ data: [{ email }], error: null });
+    },
+  };
+  return chain;
+}
 
 const ORIGINAL_ENV = {
   STAFF_EMAILS: process.env.STAFF_EMAILS,
@@ -81,8 +110,13 @@ describe("POST /api/account/sign-in", () => {
       data: { properties: { hashed_token: "hashed-token", email_otp: "482913" } },
       error: null,
     });
+    createUser.mockClear();
+    createUser.mockResolvedValue({ data: { user: { id: "user-1" } }, error: null });
+    signUp.mockClear();
+    customerLookup.result = "known";
+    from.mockReset();
+    from.mockImplementation((table: string) => customerQuery(table));
     createClient.mockClear();
-    from.mockClear();
     rpc.mockReset();
     rpc.mockResolvedValue({
       data: null,
@@ -132,23 +166,25 @@ describe("POST /api/account/sign-in", () => {
       subject: ACCOUNT_SIGN_IN_SUBJECT,
     });
     expect(body.template).toBeUndefined();
-    expect(body.html).toContain("Sign in to Track My Film");
-    expect(body.html).toContain("Sign in →");
+    expect(body.html).toContain("Log in to your account");
+    expect(body.html).toContain("Log in to your account →");
     expect(body.html).toContain("482913");
-    expect(body.html.indexOf("Sign in →")).toBeLessThan(body.html.indexOf("482913"));
+    expect(body.html.indexOf("Log in to your account →")).toBeLessThan(body.html.indexOf("482913"));
     expect(body.html).toContain("http://localhost:3000/auth/confirm?token_hash=hashed-token&amp;type=magiclink&amp;next=%2Faccount");
     expect(body.html).toContain("http://localhost:3000/logo.png");
     expect(body.html).not.toContain("WeTransfer");
     expect(body.html).not.toContain("access your scans");
-    expect(body.text).toContain("Sign in: http://localhost:3000/auth/confirm?token_hash=hashed-token&type=magiclink&next=%2Faccount");
+    expect(body.text).toContain("Log in to your account: http://localhost:3000/auth/confirm?token_hash=hashed-token&type=magiclink&next=%2Faccount");
     expect(body.text).toContain("Or enter this code: 482913");
     expect(body.html).toContain("Or enter this code: <strong>482913</strong>");
-    expect(from).not.toHaveBeenCalled();
+    expect(from).toHaveBeenCalledWith("customers");
+    expect(signUp).not.toHaveBeenCalled();
+    expect(createUser).not.toHaveBeenCalled();
   });
 
-  it("uses the same message when the address is invalid, the link cannot be minted, or Resend rejects it", async () => {
+  it("uses the same message when the link cannot be minted or Resend rejects it", async () => {
     const invalid = await POST(request("not-an-email"));
-    expect(await invalid.json()).toEqual({ success: true, message: ACCOUNT_SIGN_IN_MESSAGE });
+    expect(await invalid.json()).toEqual({ success: false, message: ACCOUNT_EMAIL_UNKNOWN_MESSAGE });
     expect(generateLink).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
 
@@ -217,13 +253,13 @@ describe("POST /api/account/sign-in", () => {
       p_max: 3,
     });
     expect(generateLink).toHaveBeenCalledTimes(1);
-    expect(from).not.toHaveBeenCalled();
+    expect(from).toHaveBeenCalledWith("customers");
   });
 
   it("does not open an email bucket for an address that cannot receive mail", async () => {
     rpc.mockResolvedValue({ data: false, error: null });
     const res = await POST(request("not-an-email", "203.0.113.82"));
-    expect(await res.json()).toEqual({ success: true, message: ACCOUNT_SIGN_IN_MESSAGE });
+    expect(await res.json()).toEqual({ success: false, message: ACCOUNT_EMAIL_UNKNOWN_MESSAGE });
     expect(rpc).toHaveBeenCalledWith("consume_account_sign_in_rate_limit", {
       p_ip_bucket: "ip:203.0.113.82",
       p_email_bucket: "",
@@ -296,6 +332,32 @@ describe("POST /api/account/sign-in", () => {
     expect(body.html).not.toContain("a<b>");
     expect(body.text).toContain("token_hash=a%3Cb%3E%26%22c");
     expect(body.text).not.toContain("&amp;");
+  });
+
+  it("tells the visitor when the email is not in the shop and does not create an account", async () => {
+    customerLookup.result = "missing";
+    const res = await POST(request("missing@example.com", "203.0.113.40"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: false, message: ACCOUNT_EMAIL_UNKNOWN_MESSAGE });
+    expect(generateLink).not.toHaveBeenCalled();
+    expect(createUser).not.toHaveBeenCalled();
+    expect(signUp).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("creates an auth user with the admin API when the customer has no login yet", async () => {
+    generateLink
+      .mockResolvedValueOnce({ data: null, error: { message: "User not found" } })
+      .mockResolvedValueOnce({
+        data: { properties: { hashed_token: "hashed-token", email_otp: "482913" } },
+        error: null,
+      });
+    const res = await POST(request("ada@example.com", "203.0.113.41"));
+    expect(await res.json()).toEqual({ success: true, message: ACCOUNT_SIGN_IN_MESSAGE });
+    expect(createUser).toHaveBeenCalledWith({ email: "ada@example.com", email_confirm: true });
+    expect(generateLink).toHaveBeenCalledTimes(2);
+    expect(signUp).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the magic link and omits a code that is not 6 digits", async () => {
