@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { format } from "date-fns";
 import { Calendar, ChevronDown, Layers } from "lucide-react";
+import { formatDropoffDate } from "@/lib/dropoff-date";
 import OrderDetailsReadOnly from "@/components/OrderDetailsReadOnly";
 import { ORDER_STATUS } from "@/lib/constants";
 import { orderProcessSummary } from "@/lib/customer-preference-calculations";
@@ -49,7 +49,7 @@ export default function CustomerProfileOrderHistory({ orders }: Props) {
         const processSummary = orderProcessSummary(order);
         const rollLabel = `${order.roll_count} roll${order.roll_count !== 1 ? "s" : ""}`;
         const dateLabel = order.dropoff_date
-          ? format(new Date(order.dropoff_date), "MMM d, yyyy")
+          ? formatDropoffDate(order.dropoff_date)
           : "—";
 
         return (

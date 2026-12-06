@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,7 @@ import {
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
-import { Layers, ChevronDown, Calendar, Trash2, ExternalLink, Clock, ChevronRight, Copy, Loader2, RefreshCw, FileText, Pencil, Mail, User, Send } from "lucide-react";
+import { Layers, ChevronDown, Calendar, Trash2, ExternalLink, Clock, ChevronRight, Copy, Check, Loader2, RefreshCw, FileText, Pencil, Mail, User, Send } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import StatusBadge from "./StatusBadge";
@@ -41,6 +41,8 @@ import {
 } from "@/lib/scan-batch";
 import { formatScanSizeLabel } from "@/lib/scan-size-display";
 import { isBlankRoll } from "@/lib/blank-roll";
+import { formatDropoffDate } from "@/lib/dropoff-date";
+import { weTransferCopyText } from "@/lib/wetransfer-copy";
 import { isValidWetransferLink, ensureHttps } from "@/lib/validation";
 import { BlankRollBadge, RollBlankButton, useToggleRollBlank } from "@/components/RollBlankControl";
 import type { FilmOrder, FilmProcess, FilmType, OrderStatus, RollDetail } from "@/lib/types";
@@ -127,6 +129,8 @@ export default function OrderCard({
   const [isSendingPartial, setIsSendingPartial] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [weTransferCopied, setWeTransferCopied] = useState(false);
+  const weTransferCopyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isEditingOrder, setIsEditingOrder] = useState(false);
   const [orderDraft, setOrderDraft] = useState<OrderDraft | null>(null);
   const [isSavingOrder, setIsSavingOrder] = useState(false);
@@ -143,6 +147,27 @@ export default function OrderCard({
   const [isUpdating, setIsUpdating] = useState(false);
   const [isRetryingEmail, setIsRetryingEmail] = useState(false);
   const { canToggle: canToggleBlank, pendingIndex: blankPendingIndex, toggle: toggleBlank } = useToggleRollBlank(order);
+
+  useEffect(() => {
+    return () => {
+      if (weTransferCopyTimer.current) clearTimeout(weTransferCopyTimer.current);
+    };
+  }, []);
+
+  const copyForWeTransfer = async () => {
+    const text = weTransferCopyText(order.customer_name, order.order_number);
+    if (!text) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(text);
+    } catch {
+      toast.error("Couldn't copy that. Try again.");
+      return;
+    }
+    setWeTransferCopied(true);
+    if (weTransferCopyTimer.current) clearTimeout(weTransferCopyTimer.current);
+    weTransferCopyTimer.current = setTimeout(() => setWeTransferCopied(false), 2000);
+  };
 
   const handleRetryEmail = async () => {
     setIsRetryingEmail(true);
@@ -517,7 +542,7 @@ export default function OrderCard({
           {order.dropoff_date && (
             <div className="flex items-center gap-2 text-sm text-slate-600">
               <Calendar className="w-3.5 h-3.5 text-slate-400" />
-              <span>{format(new Date(order.dropoff_date), "MMM d, yyyy")}</span>
+              <span>{formatDropoffDate(order.dropoff_date)}</span>
             </div>
           )}
           <div className="flex items-center gap-2 text-sm text-slate-600">
@@ -803,7 +828,7 @@ export default function OrderCard({
                     <div className="bg-slate-50 rounded-lg p-3 text-sm space-y-1 mt-2">
                       <p><strong>Order:</strong> #{order.order_number}</p>
                       <p><strong>Customer:</strong> {order.customer_name}</p>
-                      <p><strong>Date:</strong> {order.dropoff_date ? format(new Date(order.dropoff_date), "MMM d, yyyy") : "N/A"}</p>
+                      <p><strong>Date:</strong> {order.dropoff_date ? formatDropoffDate(order.dropoff_date) : "N/A"}</p>
                       <p><strong>Rolls:</strong> {order.roll_count}</p>
                     </div>
                   </div>
@@ -829,6 +854,8 @@ export default function OrderCard({
             setIsEditingOrder(false);
             setOrderDraft(null);
             setIsEditingNotes(false);
+            setWeTransferCopied(false);
+            if (weTransferCopyTimer.current) clearTimeout(weTransferCopyTimer.current);
           }
         }}
       >
@@ -1103,12 +1130,31 @@ export default function OrderCard({
             </div>
           ) : (
           <div className="space-y-5 text-sm">
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 className="h-8 border-[var(--border-soft)] text-xs text-slate-600 hover:border-[var(--accent-purple)]/40 hover:bg-[var(--accent-purple)]/10 hover:text-[#806A91]"
+                onClick={() => void copyForWeTransfer()}
+              >
+                {weTransferCopied ? (
+                  <>
+                    <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-600" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="mr-1.5 h-3.5 w-3.5" />
+                    Copy for WeTransfer
+                  </>
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="ml-auto h-8 border-[var(--border-soft)] text-xs text-slate-600 hover:border-[var(--accent-purple)]/40 hover:bg-[var(--accent-purple)]/10 hover:text-[#806A91]"
                 onClick={openOrderEditor}
               >
                 <Pencil className="mr-1.5 h-3.5 w-3.5" />
@@ -1145,7 +1191,7 @@ export default function OrderCard({
               <div>
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Dropped off</p>
                 <p className="font-medium text-slate-800">
-                  {order.dropoff_date ? format(new Date(order.dropoff_date), "MMM d, yyyy") : "N/A"}
+                  {order.dropoff_date ? formatDropoffDate(order.dropoff_date) : "N/A"}
                 </p>
               </div>
               <div>
