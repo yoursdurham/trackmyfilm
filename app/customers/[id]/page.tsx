@@ -3,7 +3,6 @@
 import { use, useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { format } from "date-fns";
 import {
   ArrowLeft, Loader2, Mail, Pencil, Save, User, X,
 } from "lucide-react";
@@ -15,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import InternalHeader from "@/components/InternalHeader";
 import CustomerPreferenceField from "@/components/CustomerPreferenceField";
 import CustomerProfileOrderHistory from "@/components/CustomerProfileOrderHistory";
+import { formatDropoffDate } from "@/lib/dropoff-date";
 import { computeCalculatedPreferences } from "@/lib/customer-preference-calculations";
 import type { Customer, FilmProcess, FilmType } from "@/lib/types";
 import type { ContactMethod, CustomerOrderStats, DeliveryPreference } from "@/lib/customer-stats";
@@ -330,7 +330,7 @@ export default function CustomerProfilePage({ params }: { params: Promise<{ id: 
             <StatCard label="Total rolls" value={String(stats.total_rolls)} />
             <StatCard
               label="Last order"
-              value={stats.last_order_date ? format(new Date(stats.last_order_date), "MMM d, yyyy") : "—"}
+              value={stats.last_order_date ? formatDropoffDate(stats.last_order_date) : "—"}
             />
             <StatCard
               label="Avg turnaround"

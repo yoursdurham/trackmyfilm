@@ -5,6 +5,7 @@ import { RETAIL_HOURS_LABEL } from "@/lib/shop-hours";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
+import { formatDropoffDate } from "@/lib/dropoff-date";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Calendar,
@@ -610,7 +611,7 @@ export default function TrackingHome({
                         <div>
                           <p className="font-jetbrains text-xs font-bold text-neutral-900">Dropped off</p>
                           <p className="text-base leading-relaxed text-neutral-900">
-                            {format(new Date(order.dropoff_date), "MMM d, yyyy")}
+                            {formatDropoffDate(order.dropoff_date)}
                           </p>
                         </div>
                       </div>

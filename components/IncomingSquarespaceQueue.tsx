@@ -3,8 +3,8 @@
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { format, parseISO } from "date-fns";
 import { ChevronRight, Inbox, Loader2 } from "lucide-react";
+import { formatDropoffDate } from "@/lib/dropoff-date";
 import { toast } from "sonner";
 import { openIncomingDraft } from "@/components/InternalHeader";
 import { Button } from "@/components/ui/button";
@@ -45,11 +45,7 @@ export function visiblePendingIntakeDrafts<T>(
 
 function formatDraftDate(date: string | null) {
   if (!date) return "No drop-off date";
-  try {
-    return format(parseISO(date), "MMM d, yyyy");
-  } catch {
-    return date;
-  }
+  return formatDropoffDate(date);
 }
 
 function draftDisplayName(draft: IncomingSquarespaceDraft, customers: Customer[]) {

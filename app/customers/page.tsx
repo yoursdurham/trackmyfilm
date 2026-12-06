@@ -4,8 +4,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { format } from "date-fns";
 import { Search, Loader2, UserPlus, ChevronRight } from "lucide-react";
+import { formatDropoffDate } from "@/lib/dropoff-date";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -145,7 +145,7 @@ export default function CustomersPage() {
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-slate-500">
                         {customer.last_order_date
-                          ? format(new Date(customer.last_order_date), "M/d/yyyy")
+                          ? formatDropoffDate(customer.last_order_date, "M/d/yyyy")
                           : <span className="text-slate-300">—</span>}
                       </TableCell>
                       <TableCell className="text-slate-600">

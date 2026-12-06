@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { format, parseISO } from "date-fns";
 import IncomingSquarespaceQueue, {
   PENDING_INTAKE_ROW_LIMIT,
   PENDING_INTAKE_SECTION_STORAGE_KEY,
@@ -159,7 +158,7 @@ describe("Pending Intake queue", () => {
       draft(2),
     ], { customers: [customer()] });
     const rows = rowMarkup(html);
-    const date = format(parseISO("2026-03-04"), "MMM d, yyyy");
+    const date = "Mar 4, 2026";
 
     expect(html).toContain("Pending Intake");
     expect(html).toContain("2 pending");
