@@ -6,6 +6,8 @@ const mockList = vi.fn();
 const mockCreate = vi.fn();
 const mockLog = vi.fn();
 const mockDelete = vi.fn();
+const mockCreateOrder = vi.fn();
+const mockCreateShipment = vi.fn();
 
 vi.mock("@/lib/api-auth", () => ({
   requireAuth: () => mockRequireAuth(),
@@ -16,6 +18,8 @@ vi.mock("@/lib/film-subscribers-db", () => ({
   createFilmSubscriber: (...args: unknown[]) => mockCreate(...args),
   logSubscriberPerk: (...args: unknown[]) => mockLog(...args),
   deleteSubscriberPerk: (...args: unknown[]) => mockDelete(...args),
+  createSubscriberOrder: (...args: unknown[]) => mockCreateOrder(...args),
+  createSubscriberShipment: (...args: unknown[]) => mockCreateShipment(...args),
   SubscriberStorageError: class SubscriberStorageError extends Error {
     status: number;
     constructor(message: string, status = 500) {
@@ -28,6 +32,8 @@ vi.mock("@/lib/film-subscribers-db", () => ({
 import { GET, POST } from "@/app/api/subscribers/route";
 import { POST as logPerk } from "@/app/api/subscribers/[id]/perks/route";
 import { DELETE } from "@/app/api/subscribers/[id]/perks/[perkId]/route";
+import { POST as createOrder } from "@/app/api/subscribers/[id]/orders/route";
+import { POST as createShipment } from "@/app/api/subscribers/[id]/shipments/route";
 
 describe("subscriber routes", () => {
   beforeEach(() => {
@@ -75,5 +81,35 @@ describe("subscriber routes", () => {
     expect(removed.status).toBe(401);
     expect(mockLog).not.toHaveBeenCalled();
     expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it("requires a staff session and a real order before writing one", async () => {
+    mockRequireAuth.mockResolvedValue(NextResponse.json({ error: "Unauthorized" }, { status: 401 }));
+    const denied = await createOrder(new Request("http://localhost/api/subscribers/sub-1/orders", {
+      method: "POST",
+      body: JSON.stringify({ placed_on: "2026-12-01", amount: "36" }),
+    }), { params: Promise.resolve({ id: "sub-1" }) });
+    expect(denied.status).toBe(401);
+    expect(mockCreateOrder).not.toHaveBeenCalled();
+
+    mockRequireAuth.mockResolvedValue({ id: "staff-1", email: "staff@example.com" });
+    const invalid = await createOrder(new Request("http://localhost/api/subscribers/sub-1/orders", {
+      method: "POST",
+      body: JSON.stringify({ placed_on: "2026-02-31", amount: "36" }),
+    }), { params: Promise.resolve({ id: "sub-1" }) });
+    expect(invalid.status).toBe(400);
+    expect(mockCreateOrder).not.toHaveBeenCalled();
+  });
+
+  it("rejects a shipment with no film before writing", async () => {
+    const res = await createShipment(new Request("http://localhost/api/subscribers/sub-1/shipments", {
+      method: "POST",
+      body: JSON.stringify({
+        shipped_on: "2026-12-03",
+        items: [{ film_name: "", quantity: 1 }],
+      }),
+    }), { params: Promise.resolve({ id: "sub-1" }) });
+    expect(res.status).toBe(400);
+    expect(mockCreateShipment).not.toHaveBeenCalled();
   });
 });
