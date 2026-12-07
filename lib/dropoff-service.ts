@@ -14,13 +14,19 @@ import {
   normalizeFilmType, validateRollDetails,
 } from "@/lib/validation";
 import { sendOrderEmail } from "@/lib/email-service";
+import { parseDateOnly } from "@/lib/dropoff-date";
 import type { Customer, FilmOrder, FilmProcess, RollDetail } from "@/lib/types";
+
+const ORDER_DATE_MIGRATION_WARNING =
+  "Drop-off saved. The Squarespace order date was not stored. Run migration 035_add_order_date.sql in Supabase.";
 
 export interface DropoffRequest {
   customer_name: string;
   customer_email?: string;
   order_number: string;
   dropoff_date: string;
+  /** Squarespace order day. Leave unset for a hand-entered drop-off. */
+  order_date?: string | null;
   roll_count: number;
   film_type: string;
   film_process: string;
@@ -49,6 +55,7 @@ export interface DropoffSuccess {
       emailId?: string;
       error?: string;
     };
+    warning?: string;
   };
 }
 
@@ -75,7 +82,7 @@ function deriveOrderFilmProcess(roll_details: RollDetail[] | undefined, fallback
 export async function createFilmDropoff(body: DropoffRequest): Promise<DropoffResult> {
   const {
     customer_name, customer_email, order_number,
-    dropoff_date, roll_count, film_type, film_process, film_stock, roll_details, prints_4x6, notes,
+    dropoff_date, order_date, roll_count, film_type, film_process, film_stock, roll_details, prints_4x6, notes,
     send_email = true,
   } = body;
 
@@ -153,33 +160,61 @@ export async function createFilmDropoff(body: DropoffRequest): Promise<DropoffRe
   const newTotalDropoffs = (customer.total_dropoffs || 0) + 1;
   const resolvedFilmProcess = deriveOrderFilmProcess(normalizedRollDetails, film_process);
 
+  const storedOrderDate = parseDateOnly(order_date);
+  const orderInput: Omit<FilmOrder, "id"> = {
+    customer_id: customer.id,
+    customer_email: normalizedEmail ?? "",
+    customer_name: customer_name.trim(),
+    order_number: normalizedOrderNum,
+    dropoff_date,
+    roll_count,
+    film_type: normalizedFilmType,
+    film_process: resolvedFilmProcess,
+    film_stock: orderFilmStock,
+    roll_details: normalizedRollDetails ?? undefined,
+    prints_4x6: prints_4x6 ?? undefined,
+    dropoff_number: newTotalDropoffs,
+    status: "Received by Yours",
+    status_history: [{ status: "Received by Yours", changed_at: now }],
+    received_by_yours_at: now,
+    status_updated_at: now,
+    notes: notes ?? undefined,
+    ...(storedOrderDate ? { order_date: storedOrderDate } : {}),
+  };
+
+  let orderDateDropped = false;
   let order: FilmOrder;
   try {
-    order = await createOrder({
-      customer_id: customer.id,
-      customer_email: normalizedEmail ?? "",
-      customer_name: customer_name.trim(),
-      order_number: normalizedOrderNum,
-      dropoff_date,
-      roll_count,
-      film_type: normalizedFilmType,
-      film_process: resolvedFilmProcess,
-      film_stock: orderFilmStock,
-      roll_details: normalizedRollDetails ?? undefined,
-      prints_4x6: prints_4x6 ?? undefined,
-      dropoff_number: newTotalDropoffs,
-      status: "Received by Yours",
-      status_history: [{ status: "Received by Yours", changed_at: now }],
-      received_by_yours_at: now,
-      status_updated_at: now,
-      notes: notes ?? undefined,
-    });
+    order = await createOrder(orderInput);
   } catch (err: unknown) {
-    return {
-      ok: false,
-      status: 500,
-      error: `Failed to create order: ${err instanceof Error ? err.message : "unknown"}`,
-    };
+    const message = err instanceof Error ? err.message : "";
+    const columnMissing = Boolean(
+      storedOrderDate
+      && message.includes("order_date")
+      && message.includes("schema cache"),
+    );
+    if (!columnMissing) {
+      return {
+        ok: false,
+        status: 500,
+        error: `Failed to create order: ${message || "unknown"}`,
+      };
+    }
+    console.error(
+      "[dropoff] order_date column missing — run migration 035_add_order_date.sql. Saving the drop-off without the Squarespace order date.",
+    );
+    orderDateDropped = true;
+    const withoutOrderDate = { ...orderInput };
+    delete withoutOrderDate.order_date;
+    try {
+      order = await createOrder(withoutOrderDate);
+    } catch (retryErr: unknown) {
+      return {
+        ok: false,
+        status: 500,
+        error: `Failed to create order: ${retryErr instanceof Error ? retryErr.message : "unknown"}`,
+      };
+    }
   }
 
   try {
@@ -239,6 +274,7 @@ export async function createFilmDropoff(body: DropoffRequest): Promise<DropoffRe
         total_dropoffs: newTotalDropoffs,
       },
       email: emailResult,
+      ...(orderDateDropped ? { warning: ORDER_DATE_MIGRATION_WARNING } : {}),
     },
   };
 }

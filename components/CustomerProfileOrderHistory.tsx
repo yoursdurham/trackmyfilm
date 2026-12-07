@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Calendar, ChevronDown, Layers } from "lucide-react";
 import { formatDropoffDate } from "@/lib/dropoff-date";
+import OrderDateNote from "@/components/OrderDateNote";
 import OrderDetailsReadOnly from "@/components/OrderDetailsReadOnly";
 import { ORDER_STATUS } from "@/lib/constants";
 import { orderProcessSummary } from "@/lib/customer-preference-calculations";
@@ -83,9 +84,16 @@ export default function CustomerProfileOrderHistory({ orders }: Props) {
                   <Layers className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden />
                   {rollLabel}
                 </span>
-                <span className="flex items-center gap-1.5 whitespace-nowrap text-slate-600">
-                  <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden />
-                  {dateLabel}
+                <span className="flex items-start gap-1.5 text-slate-600">
+                  <Calendar className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden />
+                  <span className="min-w-0">
+                    <span className="whitespace-nowrap">{dateLabel}</span>
+                    <OrderDateNote
+                      orderDate={order.order_date}
+                      dropoffDate={order.dropoff_date}
+                      className="text-[11px] font-normal text-slate-400"
+                    />
+                  </span>
                 </span>
                 <span className="whitespace-nowrap text-slate-600">{processSummary || "—"}</span>
                 <ChevronDown
@@ -116,9 +124,16 @@ export default function CustomerProfileOrderHistory({ orders }: Props) {
                   <span className="mx-2 text-slate-300" aria-hidden>
                     ·
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Calendar className="h-3.5 w-3.5 text-slate-400" aria-hidden />
-                    {dateLabel}
+                  <span className="inline-flex items-start gap-1">
+                    <Calendar className="mt-0.5 h-3.5 w-3.5 text-slate-400" aria-hidden />
+                    <span>
+                      {dateLabel}
+                      <OrderDateNote
+                        orderDate={order.order_date}
+                        dropoffDate={order.dropoff_date}
+                        className="text-[11px] text-slate-400"
+                      />
+                    </span>
                   </span>
                   {processSummary ? (
                     <>

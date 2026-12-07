@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { format } from "date-fns";
-import { formatDropoffDate } from "../lib/dropoff-date";
+import { distinctOrderDateLabel, formatDropoffDate, parseDateOnly, todayDateOnly } from "../lib/dropoff-date";
 
 describe("formatDropoffDate", () => {
   it("shows the stored calendar day for a date-only drop-off", () => {
@@ -33,5 +33,23 @@ describe("formatDropoffDate", () => {
     expect(formatDropoffDate("")).toBe("");
     expect(formatDropoffDate("not-a-date")).toBe("not-a-date");
     expect(formatDropoffDate("2026-02-31")).toBe("2026-02-31");
+  });
+});
+
+describe("todayDateOnly", () => {
+  it("uses the America/New_York calendar day, including after UTC midnight", () => {
+    expect(todayDateOnly(new Date("2026-12-07T03:30:00.000Z"))).toBe("2026-12-06");
+    expect(todayDateOnly(new Date("2026-07-07T03:30:00.000Z"))).toBe("2026-07-06");
+    expect(todayDateOnly(new Date("2026-12-07T05:30:00.000Z"))).toBe("2026-12-07");
+  });
+});
+
+describe("distinctOrderDateLabel", () => {
+  it("shows a different Squarespace day and hides the same day or a missing one", () => {
+    expect(distinctOrderDateLabel("2026-10-03", "2026-12-07")).toBe("Oct 3, 2026");
+    expect(distinctOrderDateLabel("2026-12-07", "2026-12-07")).toBeNull();
+    expect(distinctOrderDateLabel(null, "2026-12-07")).toBeNull();
+    expect(distinctOrderDateLabel("2026-02-31", "2026-12-07")).toBeNull();
+    expect(parseDateOnly("2026-10-03")).toBe("2026-10-03");
   });
 });

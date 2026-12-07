@@ -11,12 +11,9 @@ import { getCustomerById, getIncomingDraftById, updateIncomingDraftStatus } from
 import { createFilmDropoff, type DropoffRequest } from "@/lib/dropoff-service";
 import { withoutDisposableFilmStock } from "@/lib/disposable-roll";
 import { orderNotesForFilmListing, stripRollStockMatch } from "@/lib/film-stock-match";
+import { parseDateOnly, todayDateOnly } from "@/lib/dropoff-date";
 import { isIncomingDraftUuid, PENDING_INTAKE_STATUS, preferredIntakeCustomerName } from "@/lib/incoming-drafts";
 import type { IncomingSquarespaceDraft, RollDetail } from "@/lib/types";
-
-function todayIsoDate() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function receiveRequest(draft: IncomingSquarespaceDraft, body: Record<string, unknown>): DropoffRequest {
   const rolls = ((Array.isArray(body.roll_details) ? body.roll_details : draft.roll_details) as RollDetail[])
@@ -25,9 +22,9 @@ function receiveRequest(draft: IncomingSquarespaceDraft, body: Record<string, un
   const customerEmail = typeof body.customer_email === "string"
     ? body.customer_email
     : draft.customer_email ?? undefined;
-  const dropoffDate = typeof body.dropoff_date === "string" && body.dropoff_date
-    ? body.dropoff_date
-    : draft.dropoff_date || todayIsoDate();
+  const submittedDropoff = typeof body.dropoff_date === "string" ? parseDateOnly(body.dropoff_date) : null;
+  const dropoffDate = submittedDropoff ?? todayDateOnly();
+  const orderDate = parseDateOnly(draft.dropoff_date);
 
   return {
     customer_name: typeof body.customer_name === "string" ? body.customer_name.trim() : "",
@@ -36,6 +33,7 @@ function receiveRequest(draft: IncomingSquarespaceDraft, body: Record<string, un
       ? body.order_number
       : draft.squarespace_order_number,
     dropoff_date: dropoffDate,
+    order_date: orderDate,
     roll_count: typeof body.roll_count === "number" ? body.roll_count : draft.roll_count,
     film_type: typeof body.film_type === "string" && body.film_type ? body.film_type : first?.film_type ?? "",
     film_process: typeof body.film_process === "string" && body.film_process

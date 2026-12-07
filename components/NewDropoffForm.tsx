@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,8 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { User, Calendar, Hash, Layers, Loader2, Film, Mail } from "lucide-react";
-import { format } from "date-fns";
 import { toast } from "sonner";
+import { formatDropoffDate, todayDateOnly } from "@/lib/dropoff-date";
 import { isDisposableFilmType } from "@/lib/disposable-roll";
 import { applyFilmListingToRolls, formatStockMatchLabel, orderNotesForFilmListing } from "@/lib/film-stock-match";
 import { correctFilmStockSpelling, FILM_STOCKS } from "@/lib/film-stocks";
@@ -74,14 +74,25 @@ function rollStateFromDetail(roll: RollDetail): DropoffRollState {
   };
 }
 
-const emptyMeta = {
-  customer_name: "",
-  customer_email: "",
-  order_number: "",
-  dropoff_date: format(new Date(), "yyyy-MM-dd"),
-  roll_count: 1,
-  notes: "",
+type DropoffFormMeta = {
+  customer_name: string;
+  customer_email: string;
+  order_number: string;
+  dropoff_date: string;
+  roll_count: number;
+  notes: string;
 };
+
+function emptyFormMeta(): DropoffFormMeta {
+  return {
+    customer_name: "",
+    customer_email: "",
+    order_number: "",
+    dropoff_date: todayDateOnly(),
+    roll_count: 1,
+    notes: "",
+  };
+}
 
 function formStateFromDraft(draft: IncomingSquarespaceDraft) {
   const details = draft.roll_details.slice(0, MAX_ROLLS);
@@ -93,7 +104,7 @@ function formStateFromDraft(draft: IncomingSquarespaceDraft) {
       customer_name: draft.customer_name,
       customer_email: draft.customer_email ?? "",
       order_number: draft.squarespace_order_number,
-      dropoff_date: draft.dropoff_date || format(new Date(), "yyyy-MM-dd"),
+      dropoff_date: todayDateOnly(),
       roll_count: rolls.length,
       notes: orderNotesForFilmListing(draft.notes, draft.squarespace_film_listing, details) ?? "",
     },
@@ -118,13 +129,25 @@ export default function NewDropoffForm({
   const [sendEmail, setSendEmail] = useState(true);
   const draftState = incomingDraft ? formStateFromDraft(incomingDraft) : null;
   const [formData, setFormData] = useState(draftState?.formData ?? {
-    ...emptyMeta,
+    ...emptyFormMeta(),
     customer_name: selectedCustomer ? `${selectedCustomer.first_name} ${selectedCustomer.last_name || ""}`.trim() : "",
     customer_email: selectedCustomer?.email || "",
   });
+  const untouchedDropoffDate = useRef(formData.dropoff_date);
   const [rolls, setRolls] = useState<DropoffRollState[]>(draftState?.rolls ?? [createEmptyDropoffRoll()]);
   const [customStocks, setCustomStocks] = useState<string[]>([]);
   const [appliedLinkId, setAppliedLinkId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || incomingDraft) return;
+    const today = todayDateOnly();
+    setFormData((prev) => {
+      if (prev.dropoff_date !== untouchedDropoffDate.current || prev.dropoff_date === today) return prev;
+      untouchedDropoffDate.current = today;
+      return { ...prev, dropoff_date: today };
+    });
+  }, [open, incomingDraft]);
+
   const linkedCustomer = incomingDraft?.customer_id
     ? customers.find((customer) => customer.id === incomingDraft.customer_id) ?? null
     : null;
@@ -150,7 +173,7 @@ export default function NewDropoffForm({
       .catch(() => {});
   }, [open]);
 
-  const set = (key: keyof typeof emptyMeta, value: unknown) =>
+  const set = (key: keyof DropoffFormMeta, value: unknown) =>
     setFormData((prev) => ({ ...prev, [key]: value }));
 
   const handleRollCountChange = (raw: number) => {
@@ -264,7 +287,9 @@ export default function NewDropoffForm({
       if (data.warning) toast.error(data.warning);
 
       onSuccess?.();
-      setFormData({ ...emptyMeta, dropoff_date: format(new Date(), "yyyy-MM-dd") });
+      const fresh = emptyFormMeta();
+      untouchedDropoffDate.current = fresh.dropoff_date;
+      setFormData(fresh);
       setRolls([createEmptyDropoffRoll()]);
       setSelectedCustomerId(null);
       setSendEmail(true);
@@ -397,7 +422,16 @@ export default function NewDropoffForm({
               </Label>
               <Input id="dropoff_date" type="date" value={formData.dropoff_date} required
                 className="border-slate-200"
-                onChange={(e) => set("dropoff_date", e.target.value)} />
+                aria-describedby={incomingDraft?.dropoff_date ? "squarespace-order-date" : undefined}
+                onChange={(e) => {
+                  untouchedDropoffDate.current = "";
+                  set("dropoff_date", e.target.value);
+                }} />
+              {incomingDraft?.dropoff_date ? (
+                <p id="squarespace-order-date" className="text-xs text-slate-500">
+                  Order date: {formatDropoffDate(incomingDraft.dropoff_date)}
+                </p>
+              ) : null}
             </div>
             <div className="space-y-2">
               <Label htmlFor="order_number" className="flex items-center gap-2 text-slate-700">

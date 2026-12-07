@@ -105,7 +105,9 @@ export interface FilmOrder {
   roll_count: number;
   roll_details?: RollDetail[];
   prints_4x6?: boolean;
-  dropoff_date: string; // YYYY-MM-DD
+  dropoff_date: string; // YYYY-MM-DD, the day the film was entered at the shop
+  /** Squarespace order day. Null on hand-entered drop-offs and older orders. */
+  order_date?: string | null;
   dropoff_number: number;
   wetransfer_link?: string;
   color_scans_wetransfer_link?: string;
