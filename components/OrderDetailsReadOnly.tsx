@@ -5,6 +5,7 @@ import { format } from "date-fns";
 import FilmProcessBadge from "@/components/FilmProcessBadge";
 import StatusBadge from "@/components/StatusBadge";
 import { formatDropoffDate } from "@/lib/dropoff-date";
+import OrderDateNote from "@/components/OrderDateNote";
 import { formatScanSizeLabel } from "@/lib/scan-size-display";
 import { isBlankRoll } from "@/lib/blank-roll";
 import { getOrderRollDetails } from "@/lib/order-roll-utils";
@@ -41,6 +42,7 @@ export default function OrderDetailsReadOnly({ order, showDashboardLink = true }
           <p className="font-medium text-slate-800">
             {order.dropoff_date ? formatDropoffDate(order.dropoff_date) : "—"}
           </p>
+          <OrderDateNote orderDate={order.order_date} dropoffDate={order.dropoff_date} className="text-xs text-slate-400" />
         </div>
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Roll count</p>

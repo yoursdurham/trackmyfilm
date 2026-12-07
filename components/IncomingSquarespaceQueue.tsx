@@ -44,7 +44,7 @@ export function visiblePendingIntakeDrafts<T>(
 }
 
 function formatDraftDate(date: string | null) {
-  if (!date) return "No drop-off date";
+  if (!date) return "No order date";
   return formatDropoffDate(date);
 }
 

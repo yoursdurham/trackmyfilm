@@ -42,6 +42,49 @@ export function formatDateOnly(value: string | null | undefined, pattern: Dropof
   return formatParts(parts, pattern);
 }
 
+/** YYYY-MM-DD when `value` is a real calendar day, otherwise null. */
+export function parseDateOnly(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const parts = calendarParts(value);
+  if (!parts) return null;
+  return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+}
+
+const SHOP_TIME_ZONE = "America/New_York";
+
+/**
+ * Today's calendar day in America/New_York, as YYYY-MM-DD.
+ * This is the shop day, not UTC from `toISOString()`.
+ */
+export function todayDateOnly(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: SHOP_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+  if (!year || !month || !day) return "";
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Formatted Squarespace order day, only when it is stored and is not the
+ * same calendar day as the drop-off. Same day, missing, or invalid stays hidden.
+ */
+export function distinctOrderDateLabel(
+  orderDate: string | null | undefined,
+  dropoffDate: string | null | undefined,
+  pattern: DropoffDatePattern = "MMM d, yyyy",
+): string | null {
+  const orderKey = parseDateOnly(orderDate);
+  if (!orderKey) return null;
+  if (orderKey === parseDateOnly(dropoffDate)) return null;
+  return formatDateOnly(orderKey, pattern);
+}
+
 /**
  * Display a drop-off date. Date-only values keep the stored calendar day.
  * Full timestamps still format in the viewer's local timezone.

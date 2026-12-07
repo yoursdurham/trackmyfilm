@@ -66,5 +66,31 @@ describe("date-only drop-off display", () => {
 
     expect(html).toContain("Dec 6, 2026");
     expect(html).not.toContain("Dec 5, 2026");
+    expect(html).not.toContain("Order date:");
+  });
+
+  it("shows the Squarespace order date under the drop-off only when the days differ", () => {
+    const placed = order();
+    placed.order_date = "2026-10-03";
+    const sameDay = order();
+    sameDay.order_date = "2026-12-06";
+
+    const history = render(<CustomerProfileOrderHistory orders={[placed]} />);
+    const hidden = render(<CustomerProfileOrderHistory orders={[sameDay]} />);
+    const details = render(<OrderDetailsReadOnly order={placed} showDashboardLink={false} />);
+    const card = render(
+      <OrderCard
+        order={placed}
+        onStatusChange={async () => {}}
+        onDelete={() => {}}
+      />,
+    );
+
+    expect(history).toContain("Order date: Oct 3, 2026");
+    expect(history).toContain("Dec 6, 2026");
+    expect(hidden).not.toContain("Order date:");
+    expect(details).toContain("Order date: Oct 3, 2026");
+    expect(card).toContain("Order date: Oct 3, 2026");
+    expect(card).not.toContain("Oct 2, 2026");
   });
 });

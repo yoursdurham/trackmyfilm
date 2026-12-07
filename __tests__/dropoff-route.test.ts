@@ -84,6 +84,19 @@ describe("POST /api/dropoff — 110 film", () => {
     expect(orderArg.roll_details).toHaveLength(2);
     expect(orderArg.roll_details[0].film_type).toBe("110");
     expect(orderArg.roll_details[1].film_type).toBe("110");
+    expect(orderArg).not.toHaveProperty("order_date");
+  });
+
+  it("leaves order_date empty on a hand-entered drop-off", async () => {
+    const req = new Request("http://localhost/api/dropoff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...basePayload, order_date: "2026-01-02" }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(201);
+    expect(mockCreateOrder.mock.calls[0][0]).not.toHaveProperty("order_date");
   });
 
   it("does not store a film stock on a disposable camera", async () => {

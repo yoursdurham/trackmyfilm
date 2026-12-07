@@ -27,6 +27,7 @@ import { format } from "date-fns";
 import StatusBadge from "./StatusBadge";
 import FilmProcessBadge from "./FilmProcessBadge";
 import CopyField from "./CopyField";
+import OrderDateNote from "./OrderDateNote";
 import { ORDER_STATUS, STATUS_FLOW } from "@/lib/constants";
 import { isDisposableFilmType, summaryFilmStock, withoutDisposableFilmStock } from "@/lib/disposable-roll";
 import { correctFilmStockSpelling } from "@/lib/film-stocks";
@@ -540,9 +541,16 @@ export default function OrderCard({
 
         <div className="space-y-2 mb-4">
           {order.dropoff_date && (
-            <div className="flex items-center gap-2 text-sm text-slate-600">
-              <Calendar className="w-3.5 h-3.5 text-slate-400" />
-              <span>{formatDropoffDate(order.dropoff_date)}</span>
+            <div className="text-sm text-slate-600">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                <span>{formatDropoffDate(order.dropoff_date)}</span>
+              </div>
+              <OrderDateNote
+                orderDate={order.order_date}
+                dropoffDate={order.dropoff_date}
+                className="pl-5 text-xs text-slate-400"
+              />
             </div>
           )}
           <div className="flex items-center gap-2 text-sm text-slate-600">
@@ -828,7 +836,10 @@ export default function OrderCard({
                     <div className="bg-slate-50 rounded-lg p-3 text-sm space-y-1 mt-2">
                       <p><strong>Order:</strong> #{order.order_number}</p>
                       <p><strong>Customer:</strong> {order.customer_name}</p>
-                      <p><strong>Date:</strong> {order.dropoff_date ? formatDropoffDate(order.dropoff_date) : "N/A"}</p>
+                      <p>
+                        <strong>Date:</strong> {order.dropoff_date ? formatDropoffDate(order.dropoff_date) : "N/A"}
+                        <OrderDateNote orderDate={order.order_date} dropoffDate={order.dropoff_date} className="text-xs font-normal text-slate-500" />
+                      </p>
                       <p><strong>Rolls:</strong> {order.roll_count}</p>
                     </div>
                   </div>
@@ -905,6 +916,11 @@ export default function OrderCard({
                       setOrderDraft((draft) => draft ? { ...draft, dropoff_date: event.target.value } : draft)
                     }
                     className="border-slate-200"
+                  />
+                  <OrderDateNote
+                    orderDate={order.order_date}
+                    dropoffDate={orderDraft.dropoff_date}
+                    className="mt-1 text-xs text-slate-400"
                   />
                 </div>
                 <div>
@@ -1193,6 +1209,7 @@ export default function OrderCard({
                 <p className="font-medium text-slate-800">
                   {order.dropoff_date ? formatDropoffDate(order.dropoff_date) : "N/A"}
                 </p>
+                <OrderDateNote orderDate={order.order_date} dropoffDate={order.dropoff_date} className="text-xs text-slate-400" />
               </div>
               <div>
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Roll count</p>

@@ -48,6 +48,7 @@ vi.mock("@/lib/email-service", () => ({
 import { GET, POST } from "@/app/api/incoming-drafts/route";
 import { DELETE as deleteDraft, PATCH } from "@/app/api/incoming-drafts/[id]/route";
 import { POST as receiveDraft } from "@/app/api/incoming-drafts/[id]/receive/route";
+import { todayDateOnly } from "@/lib/dropoff-date";
 import { SQUARESPACE_INTAKE_SECRET_ENV } from "@/lib/intake-auth";
 import { DISMISSED_STATUS_MIGRATION_ERROR, DISMISSED_STATUS_NOT_READY } from "@/lib/incoming-drafts";
 
@@ -429,6 +430,8 @@ describe("Squarespace incoming draft routes", () => {
       expect(order.roll_details[0].scan_size).toBe("High-Res");
       expect(order.roll_details[0].prints_4x6).toBe(true);
       expect(order.roll_details[0].film_stock).toBe("Kodak Portra 800");
+      expect(order.dropoff_date).toBe(todayDateOnly());
+      expect(order.order_date).toBe("2026-10-03");
       expect(typeof order.received_by_yours_at).toBe("string");
       expect(order.status_history).toEqual([
         { status: "Received by Yours", changed_at: order.received_by_yours_at },
@@ -561,6 +564,28 @@ describe("Squarespace incoming draft routes", () => {
       const edited = await receive({ send_email: false, notes: "Staff wrote this" });
       expect(edited.status).toBe(201);
       expect(mockCreateOrder.mock.calls[0][0].notes).toBe("Staff wrote this");
+    });
+
+    it("keeps a staff-chosen drop-off date and still stores the Squarespace order date", async () => {
+      const res = await receive({ send_email: false, dropoff_date: "2026-12-01" });
+      expect(res.status).toBe(201);
+      const order = mockCreateOrder.mock.calls[0][0];
+      expect(order.dropoff_date).toBe("2026-12-01");
+      expect(order.order_date).toBe("2026-10-03");
+    });
+
+    it("saves the drop-off without the order date when that column is not in the database yet", async () => {
+      mockCreateOrder
+        .mockRejectedValueOnce(new Error("Could not find the 'order_date' column of 'film_orders' in the schema cache"))
+        .mockImplementationOnce(async (data: Record<string, unknown>) => ({ id: "order-1", ...data }));
+
+      const res = await receive({ send_email: false });
+      expect(res.status).toBe(201);
+      const body = await res.json();
+      expect(body.warning).toMatch(/035_add_order_date/);
+      expect(mockCreateOrder).toHaveBeenCalledTimes(2);
+      expect(mockCreateOrder.mock.calls[1][0]).not.toHaveProperty("order_date");
+      expect(mockCreateOrder.mock.calls[1][0].dropoff_date).toBe(todayDateOnly());
     });
 
     it("skips the confirmation email when the checkbox is off", async () => {
