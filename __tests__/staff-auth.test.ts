@@ -149,6 +149,8 @@ describe("staff pages", () => {
     expect(isStaffPath("/reports")).toBe(true);
     expect(isStaffPath("/reports/weekly")).toBe(true);
     expect(isStaffPath("/customers/abc")).toBe(true);
+    expect(isStaffPath("/subscribers")).toBe(true);
+    expect(isStaffPath("/subscribers/abc")).toBe(true);
     expect(isStaffPath("/displays")).toBe(true);
     expect(isStaffPath("/dashboard/photos")).toBe(true);
     expect(isStaffPath("/display/studio-vertical")).toBe(false);
@@ -171,6 +173,10 @@ describe("staff pages", () => {
     const marketing = await proxy(new NextRequest("http://localhost/marketing"));
     expect(marketing.headers.get("location")).toContain("/login");
     expect(marketing.headers.get("location")).toContain("redirectTo=%2Fmarketing");
+
+    const subscribers = await proxy(new NextRequest("http://localhost/subscribers"));
+    expect(subscribers.headers.get("location")).toContain("/login");
+    expect(subscribers.headers.get("location")).toContain("redirectTo=%2Fsubscribers");
   });
 
   it("signs out a signed-in user who is not on STAFF_EMAILS", async () => {
