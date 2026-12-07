@@ -6,29 +6,50 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getCustomerByEmail, getOrderByNumber } from "@/lib/db";
 import {
+  type BillingFrequency,
   type FilmSubscriber,
+  type OrderDraft,
   type PerkCode,
   type PerkDraft,
+  type ShipmentDraft,
+  type ShipmentItemDraft,
   type SubscriberDraft,
+  type SubscriberOrder,
   type SubscriberPerkUse,
+  type SubscriberShipment,
+  type SubscriberShipmentItem,
   type SubscriberStatus,
   type SubscriptionPlan,
   freePrintMonthTaken,
+  isBillingFrequency,
   isPerkCode,
   isSubscriberStatus,
   isSubscriptionPlan,
+  parseMoney,
+  sortOrdersNewestFirst,
+  sortShipmentItems,
+  sortShipmentsNewestFirst,
   sortSubscribers,
 } from "@/lib/film-subscribers";
 import { parseDateOnly } from "@/lib/dropoff-date";
 
 const MIGRATION_MESSAGE =
-  "Subscriber tables are not in the database yet. Run supabase/migrations/036_film_subscribers.sql in the Supabase SQL editor.";
+  "Subscriber tables are not up to date. Run supabase/migrations/036_film_subscribers.sql and supabase/migrations/037_subscriber_frequency_and_shipments.sql in the Supabase SQL editor.";
 
 const SUBSCRIBER_SELECT = `
-  id, customer_id, name, email, plan, status, start_date,
+  id, customer_id, name, email, plan, frequency, status, start_date,
   squarespace_order_number, notes, created_at, updated_at,
   subscriber_perk_uses (
     id, subscriber_id, perk_code, used_on, film_order_id, order_number, notes, created_at
+  ),
+  subscriber_orders (
+    id, subscriber_id, placed_on, amount, reference, notes, created_at
+  ),
+  subscriber_shipments (
+    id, subscriber_id, order_id, shipped_on, tracking_number, notes, created_at,
+    subscriber_shipment_items (
+      id, shipment_id, film_name, format, quantity
+    )
   )
 `;
 
@@ -55,12 +76,42 @@ type PerkRow = {
   created_at?: string;
 };
 
+type OrderRow = {
+  id: string;
+  subscriber_id: string;
+  placed_on: string;
+  amount: string | number | null;
+  reference: string | null;
+  notes: string | null;
+  created_at?: string;
+};
+
+type ShipmentItemRow = {
+  id: string;
+  shipment_id: string;
+  film_name: string;
+  format: string | null;
+  quantity: number | string;
+};
+
+type ShipmentRow = {
+  id: string;
+  subscriber_id: string;
+  order_id: string | null;
+  shipped_on: string;
+  tracking_number: string | null;
+  notes: string | null;
+  created_at?: string;
+  subscriber_shipment_items?: ShipmentItemRow[] | null;
+};
+
 type SubscriberRow = {
   id: string;
   customer_id: string | null;
   name: string;
   email: string;
   plan: string;
+  frequency: string;
   status: string;
   start_date: string;
   squarespace_order_number: string | null;
@@ -68,6 +119,8 @@ type SubscriberRow = {
   created_at?: string;
   updated_at?: string;
   subscriber_perk_uses?: PerkRow[] | null;
+  subscriber_orders?: OrderRow[] | null;
+  subscriber_shipments?: ShipmentRow[] | null;
 };
 
 let client: SupabaseClient | null = null;
@@ -102,17 +155,18 @@ function raise(error: DbError, action: string): never {
     throw new SubscriberStorageError("That customer or film order is no longer on file.", 400);
   }
   if (error.code === "23514") {
-    throw new SubscriberStorageError("That subscriber or perk could not be saved.", 400);
+    throw new SubscriberStorageError("That could not be saved. Check the plan, frequency, dates, and quantities.", 400);
   }
   throw new SubscriberStorageError("Something went wrong. Please try again.", 500);
 }
 
 function isMissingTable(error: DbError): boolean {
   const message = error.message ?? "";
+  const mentionsSchema = /film_subscribers|subscriber_perk_uses|subscriber_orders|subscriber_shipments|subscriber_shipment_items|\bfrequency\b/i.test(message);
   return error.code === "42P01"
     || error.code === "PGRST205"
-    || (/film_subscribers|subscriber_perk_uses/i.test(message)
-      && /does not exist|schema cache|could not find/i.test(message));
+    || (error.code === "PGRST204" && mentionsSchema)
+    || (mentionsSchema && /does not exist|schema cache|could not find/i.test(message));
 }
 
 function mapPerk(row: PerkRow): SubscriberPerkUse | null {
@@ -131,9 +185,66 @@ function mapPerk(row: PerkRow): SubscriberPerkUse | null {
   };
 }
 
+function mapAmount(value: string | number | null | undefined): string | null {
+  if (value == null || value === "") return null;
+  const parsed = parseMoney(typeof value === "number" ? value.toFixed(2) : String(value));
+  return parsed.ok ? parsed.value : null;
+}
+
+function mapQuantity(value: number | string): number | null {
+  const quantity = typeof value === "number" ? value : Number(value);
+  if (!Number.isInteger(quantity) || quantity <= 0) return null;
+  return quantity;
+}
+
+function mapOrder(row: OrderRow): SubscriberOrder | null {
+  const placedOn = parseDateOnly(row.placed_on);
+  if (!placedOn) return null;
+  return {
+    id: row.id,
+    subscriber_id: row.subscriber_id,
+    placed_on: placedOn,
+    amount: mapAmount(row.amount),
+    reference: row.reference,
+    notes: row.notes,
+    created_at: row.created_at,
+  };
+}
+
+function mapShipmentItem(row: ShipmentItemRow): SubscriberShipmentItem | null {
+  const quantity = mapQuantity(row.quantity);
+  const filmName = row.film_name?.trim();
+  if (!filmName || quantity == null) return null;
+  return {
+    id: row.id,
+    shipment_id: row.shipment_id,
+    film_name: filmName,
+    format: row.format?.trim() || null,
+    quantity,
+  };
+}
+
+function mapShipment(row: ShipmentRow): SubscriberShipment | null {
+  const shippedOn = parseDateOnly(row.shipped_on);
+  if (!shippedOn) return null;
+  return {
+    id: row.id,
+    subscriber_id: row.subscriber_id,
+    order_id: row.order_id,
+    shipped_on: shippedOn,
+    tracking_number: row.tracking_number,
+    notes: row.notes,
+    created_at: row.created_at,
+    items: sortShipmentItems((row.subscriber_shipment_items ?? []).flatMap((item) => {
+      const mapped = mapShipmentItem(item);
+      return mapped ? [mapped] : [];
+    })),
+  };
+}
+
 function mapSubscriber(row: SubscriberRow): FilmSubscriber {
-  if (!isSubscriptionPlan(row.plan) || !isSubscriberStatus(row.status)) {
-    throw new SubscriberStorageError("A subscriber row has a plan or status this page does not recognize.", 500);
+  if (!isSubscriptionPlan(row.plan) || !isSubscriberStatus(row.status) || !isBillingFrequency(row.frequency)) {
+    throw new SubscriberStorageError("A subscriber row has a plan, frequency, or status this page does not recognize.", 500);
   }
   const startDate = parseDateOnly(row.start_date);
   if (!startDate) {
@@ -141,12 +252,22 @@ function mapSubscriber(row: SubscriberRow): FilmSubscriber {
   }
   const plan: SubscriptionPlan = row.plan;
   const status: SubscriberStatus = row.status;
+  const frequency: BillingFrequency = row.frequency;
+  const orders = sortOrdersNewestFirst((row.subscriber_orders ?? []).flatMap((order) => {
+    const mapped = mapOrder(order);
+    return mapped ? [mapped] : [];
+  }));
+  const shipments = sortShipmentsNewestFirst((row.subscriber_shipments ?? []).flatMap((shipment) => {
+    const mapped = mapShipment(shipment);
+    return mapped ? [mapped] : [];
+  }));
   return {
     id: row.id,
     customer_id: row.customer_id,
     name: row.name,
     email: row.email,
     plan,
+    frequency,
     status,
     start_date: startDate,
     squarespace_order_number: row.squarespace_order_number,
@@ -157,6 +278,8 @@ function mapSubscriber(row: SubscriberRow): FilmSubscriber {
       const mapped = mapPerk(perk);
       return mapped ? [mapped] : [];
     }),
+    orders,
+    shipments,
   };
 }
 
@@ -186,6 +309,7 @@ export async function createFilmSubscriber(draft: SubscriberDraft): Promise<Film
       name: draft.name,
       email: draft.email,
       plan: draft.plan,
+      frequency: draft.frequency,
       status: draft.status,
       start_date: draft.start_date,
       squarespace_order_number: draft.squarespace_order_number,
@@ -206,6 +330,7 @@ export async function updateFilmSubscriber(id: string, draft: SubscriberDraft): 
       name: draft.name,
       email: draft.email,
       plan: draft.plan,
+      frequency: draft.frequency,
       status: draft.status,
       start_date: draft.start_date,
       squarespace_order_number: draft.squarespace_order_number,
@@ -269,4 +394,162 @@ export async function deleteSubscriberPerk(subscriberId: string, perkId: string)
     .maybeSingle();
   if (error) raise(error, "delete perk");
   if (!data) throw new SubscriberStorageError("That perk log is already gone.", 404);
+}
+
+async function requireSubscriber(id: string): Promise<FilmSubscriber> {
+  const subscriber = await readSubscriber(id);
+  if (!subscriber) throw new SubscriberStorageError("We couldn’t find that subscriber.", 404);
+  return subscriber;
+}
+
+function assertOrderOnSubscriber(subscriber: FilmSubscriber, orderId: string | null) {
+  if (!orderId) return;
+  if (!subscriber.orders.some((order) => order.id === orderId)) {
+    throw new SubscriberStorageError("That order isn’t on this subscriber.", 400);
+  }
+}
+
+export async function createSubscriberOrder(subscriberId: string, draft: OrderDraft): Promise<FilmSubscriber> {
+  await requireSubscriber(subscriberId);
+  const { error } = await supabase()
+    .from("subscriber_orders")
+    .insert({
+      subscriber_id: subscriberId,
+      placed_on: draft.placed_on,
+      amount: draft.amount,
+      reference: draft.reference,
+      notes: draft.notes,
+    });
+  if (error) raise(error, "create order");
+  return requireSubscriber(subscriberId);
+}
+
+export async function updateSubscriberOrder(
+  subscriberId: string,
+  orderId: string,
+  draft: OrderDraft,
+): Promise<FilmSubscriber> {
+  const { data, error } = await supabase()
+    .from("subscriber_orders")
+    .update({
+      placed_on: draft.placed_on,
+      amount: draft.amount,
+      reference: draft.reference,
+      notes: draft.notes,
+    })
+    .eq("id", orderId)
+    .eq("subscriber_id", subscriberId)
+    .select("id")
+    .maybeSingle();
+  if (error) raise(error, "update order");
+  if (!data) throw new SubscriberStorageError("We couldn’t find that order.", 404);
+  return requireSubscriber(subscriberId);
+}
+
+export async function deleteSubscriberOrder(subscriberId: string, orderId: string): Promise<void> {
+  const { data, error } = await supabase()
+    .from("subscriber_orders")
+    .delete()
+    .eq("id", orderId)
+    .eq("subscriber_id", subscriberId)
+    .select("id")
+    .maybeSingle();
+  if (error) raise(error, "delete order");
+  if (!data) throw new SubscriberStorageError("That order is already gone.", 404);
+}
+
+async function replaceShipmentItems(shipmentId: string, items: ShipmentItemDraft[]) {
+  const { data: existing, error: existingError } = await supabase()
+    .from("subscriber_shipment_items")
+    .select("id")
+    .eq("shipment_id", shipmentId);
+  if (existingError) raise(existingError, "read shipment items");
+  const oldIds = ((existing ?? []) as Array<{ id: string }>).map((row) => row.id);
+
+  const { error } = await supabase()
+    .from("subscriber_shipment_items")
+    .insert(items.map((item) => ({
+      shipment_id: shipmentId,
+      film_name: item.film_name,
+      format: item.format,
+      quantity: item.quantity,
+    })));
+  if (error) raise(error, "save shipment items");
+
+  if (oldIds.length > 0) {
+    const { error: deleteError } = await supabase()
+      .from("subscriber_shipment_items")
+      .delete()
+      .in("id", oldIds);
+    if (deleteError) raise(deleteError, "replace shipment items");
+  }
+}
+
+export async function createSubscriberShipment(
+  subscriberId: string,
+  draft: ShipmentDraft,
+): Promise<FilmSubscriber> {
+  const subscriber = await requireSubscriber(subscriberId);
+  assertOrderOnSubscriber(subscriber, draft.order_id);
+
+  const { data, error } = await supabase()
+    .from("subscriber_shipments")
+    .insert({
+      subscriber_id: subscriberId,
+      order_id: draft.order_id,
+      shipped_on: draft.shipped_on,
+      tracking_number: draft.tracking_number,
+      notes: draft.notes,
+    })
+    .select("id")
+    .single();
+  if (error) raise(error, "create shipment");
+
+  const shipmentId = (data as { id: string }).id;
+  try {
+    await replaceShipmentItems(shipmentId, draft.items);
+  } catch (err) {
+    await supabase().from("subscriber_shipments").delete().eq("id", shipmentId);
+    throw err;
+  }
+  return requireSubscriber(subscriberId);
+}
+
+export async function updateSubscriberShipment(
+  subscriberId: string,
+  shipmentId: string,
+  draft: ShipmentDraft,
+): Promise<FilmSubscriber> {
+  const subscriber = await requireSubscriber(subscriberId);
+  assertOrderOnSubscriber(subscriber, draft.order_id);
+
+  const { data, error } = await supabase()
+    .from("subscriber_shipments")
+    .update({
+      order_id: draft.order_id,
+      shipped_on: draft.shipped_on,
+      tracking_number: draft.tracking_number,
+      notes: draft.notes,
+    })
+    .eq("id", shipmentId)
+    .eq("subscriber_id", subscriberId)
+    .select("id")
+    .maybeSingle();
+  if (error) raise(error, "update shipment");
+  if (!data) throw new SubscriberStorageError("We couldn’t find that shipment.", 404);
+
+  await replaceShipmentItems(shipmentId, draft.items);
+  return requireSubscriber(subscriberId);
+}
+
+export async function deleteSubscriberShipment(subscriberId: string, shipmentId: string): Promise<void> {
+  const { data, error } = await supabase()
+    .from("subscriber_shipments")
+    .delete()
+    .eq("id", shipmentId)
+    .eq("subscriber_id", subscriberId)
+    .select("id")
+    .maybeSingle();
+  if (error) raise(error, "delete shipment");
+  if (!data) throw new SubscriberStorageError("That shipment is already gone.", 404);
 }
