@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, DollarSign, Images, LogOut, Mail, Monitor, Plus, Search, Users } from "lucide-react";
+import { BarChart3, DollarSign, Images, LogOut, Mail, Monitor, Plus, Search, Ticket, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import NewDropoffForm from "@/components/NewDropoffForm";
 import type { Customer, IncomingSquarespaceDraft } from "@/lib/types";
@@ -26,6 +26,7 @@ const navItems = [
   { href: "/reports", label: "Reports", icon: BarChart3 },
   { href: "/numbers", label: "Numbers", icon: DollarSign },
   { href: "/customers", label: "Customers", icon: Users },
+  { href: "/subscribers", label: "Subscribers", icon: Ticket },
   { href: "/displays", label: "Displays", icon: Monitor },
   { href: "/dashboard/photos", label: "Photos", icon: Images },
   { href: "/marketing", label: "Marketing", icon: Mail },
@@ -75,8 +76,8 @@ export default function InternalHeader({
     <>
       <header className="sticky top-0 z-40 border-b border-stone-200/50 bg-white/80 backdrop-blur-lg">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex h-16 items-center justify-between">
-            <div className="flex min-w-0 items-center gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3">
+            <div className="flex shrink-0 items-center gap-3">
               <Image
                 src="/logo.png"
                 alt="Yours Durham"
@@ -89,7 +90,7 @@ export default function InternalHeader({
                 <p className="hidden truncate text-xs text-slate-500 sm:block">{subtitle}</p>
               </div>
             </div>
-            <div className="flex items-center gap-1 sm:gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = item.href === "/dashboard"

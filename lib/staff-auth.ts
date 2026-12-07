@@ -72,6 +72,7 @@ export function isAdminUser(user: {
 export const STAFF_PATH_PREFIXES = [
   "/dashboard",
   "/customers",
+  "/subscribers",
   "/numbers",
   "/displays",
   "/reports",
