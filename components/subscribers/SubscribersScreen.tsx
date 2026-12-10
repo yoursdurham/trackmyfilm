@@ -28,6 +28,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateOnly, todayDateOnly } from "@/lib/dropoff-date";
 import {
+  codesEmailSentLabel,
+  formatCodesEmailSentOn,
+  SUBSCRIBER_CODES_SUBJECT,
+} from "@/lib/subscriber-codes-email-label";
+import {
   BILLING_FREQUENCIES,
   FREQUENCY_LABELS,
   PERK_CODES,
@@ -112,6 +117,13 @@ type ConfirmDelete =
   | { kind: "perk"; subscriberId: string; perkId: string; title: string; body: string }
   | { kind: "order"; subscriberId: string; orderId: string; title: string; body: string }
   | { kind: "shipment"; subscriberId: string; shipmentId: string; title: string; body: string };
+
+type CodesEmailDialog = {
+  subscriber: FilmSubscriber;
+  html: string | null;
+  loading: boolean;
+  error: string | null;
+};
 
 const FREQUENCY_FILTERS: Array<{ value: FrequencyFilter; label: string }> = [
   { value: "all", label: "All" },
@@ -249,8 +261,12 @@ function subscriberPayload(values: SubscriberFormValues) {
 
 export default function SubscribersScreen({
   initialSubscribers,
+  codesEmailHtml,
+  layoutPreview = false,
 }: {
   initialSubscribers?: FilmSubscriber[];
+  codesEmailHtml?: Record<string, string>;
+  layoutPreview?: boolean;
 } = {}) {
   const preview = initialSubscribers !== undefined;
   const queryClient = useQueryClient();
@@ -264,6 +280,7 @@ export default function SubscribersScreen({
   const [shipmentDialog, setShipmentDialog] = useState<{ subscriberId: string; shipmentId?: string } | null>(null);
   const [shipmentForm, setShipmentForm] = useState<ShipmentFormValues>(blankShipmentForm);
   const [confirm, setConfirm] = useState<ConfirmDelete | null>(null);
+  const [codesEmail, setCodesEmail] = useState<CodesEmailDialog | null>(null);
 
   const subscribersQuery = useQuery<FilmSubscriber[]>({
     queryKey: ["filmSubscribers"],
@@ -407,6 +424,51 @@ export default function SubscribersScreen({
     : null;
   const removing = removePerk.isPending || removeOrder.isPending || removeShipment.isPending;
 
+  const sendCodesEmail = useMutation({
+    mutationFn: async (subscriber: FilmSubscriber) => {
+      if (preview) throw new Error("This sample page does not send email.");
+      return sendJson(`/api/subscribers/${subscriber.id}/codes-email`, "POST") as Promise<{ sent_at?: string; warning?: string }>;
+    },
+    onSuccess: (result) => {
+      if (result.warning) toast.error(result.warning);
+      else toast.success("Codes email sent.");
+      setCodesEmail(null);
+      refresh();
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  function openCodesEmail(subscriber: FilmSubscriber) {
+    const ready = codesEmailHtml?.[subscriber.id];
+    setCodesEmail({
+      subscriber,
+      html: ready ?? null,
+      loading: !ready,
+      error: null,
+    });
+    if (ready) return;
+    void sendJson(`/api/subscribers/${subscriber.id}/codes-email`, "GET")
+      .then((payload) => {
+        const html = (payload as { html?: string }).html ?? null;
+        setCodesEmail((current) => {
+          if (!current || current.subscriber.id !== subscriber.id) return current;
+          return {
+            ...current,
+            html,
+            loading: false,
+            error: html ? null : "The preview could not be prepared.",
+          };
+        });
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : "The preview could not be prepared.";
+        setCodesEmail((current) => {
+          if (!current || current.subscriber.id !== subscriber.id) return current;
+          return { ...current, loading: false, error: message };
+        });
+      });
+  }
+
   function openAddSubscriber() {
     setSubscriberForm(blankSubscriberForm());
     setSubscriberDialog("add");
@@ -478,6 +540,15 @@ export default function SubscribersScreen({
 
         <p className="text-sm leading-relaxed text-slate-600">
           A film subscription at Yours, includes one free set of 4x6” prints with developing each month, 20% off developing, and 40% off printing. Log a perk when you use the code at checkout. The Squarespace codes are SUBFREEPRINTS, SUBDEV20, and SUBPRINTS40.
+        </p>
+        <p className="text-sm leading-relaxed text-slate-600">
+          <Link
+            href={layoutPreview ? "/subscribers/codes-email?preview=1" : "/subscribers/codes-email"}
+            className="font-medium text-amber-800 underline decoration-amber-300 underline-offset-2"
+          >
+            Preview the codes email
+          </Link>
+          {" "}before sending it. Each subscriber has a button, and you confirm before it goes out.
         </p>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -554,6 +625,7 @@ export default function SubscribersScreen({
                     title: "Remove this perk log?",
                     body: `${PERK_LABELS[perk.perk_code].title} on ${dateLabel(perk.used_on)} will come off ${subscriber.name}’s record.`,
                   })}
+                  onSendCodes={() => openCodesEmail(subscriber)}
                 />
               </li>
             ))}
@@ -900,6 +972,27 @@ export default function SubscribersScreen({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog
+        open={codesEmail !== null}
+        onOpenChange={(open) => { if (!open && !sendCodesEmail.isPending) setCodesEmail(null); }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-semibold text-slate-800">
+              {codesEmail?.subscriber.codes_email_sent_at ? "Resend codes email" : "Send codes email"}
+            </DialogTitle>
+          </DialogHeader>
+          {codesEmail ? (
+            <CodesEmailConfirm
+              dialog={codesEmail}
+              pending={sendCodesEmail.isPending}
+              onCancel={() => setCodesEmail(null)}
+              onSend={() => sendCodesEmail.mutate(codesEmail.subscriber)}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -915,6 +1008,68 @@ function updateFilmLine(
   }));
 }
 
+function CodesEmailConfirm({
+  dialog,
+  pending,
+  onCancel,
+  onSend,
+}: {
+  dialog: CodesEmailDialog;
+  pending: boolean;
+  onCancel: () => void;
+  onSend: () => void;
+}) {
+  const sentOn = formatCodesEmailSentOn(dialog.subscriber.codes_email_sent_at);
+  const alreadySent = Boolean(dialog.subscriber.codes_email_sent_at);
+  return (
+    <div className="space-y-4">
+      <dl className="space-y-2 text-sm">
+        <div>
+          <dt className="text-slate-500">To</dt>
+          <dd className="font-medium text-slate-800">{dialog.subscriber.email}</dd>
+        </div>
+        <div>
+          <dt className="text-slate-500">Subject</dt>
+          <dd className="font-medium text-slate-800">{SUBSCRIBER_CODES_SUBJECT}</dd>
+        </div>
+      </dl>
+      {sentOn ? (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-950">
+          This was already sent on {sentOn}.
+        </p>
+      ) : null}
+      {dialog.loading ? (
+        <p className="flex items-center gap-2 text-sm text-slate-600">
+          <Loader2 className="h-4 w-4 animate-spin text-amber-500" />
+          Preparing the preview...
+        </p>
+      ) : dialog.error ? (
+        <p className="text-sm leading-relaxed text-amber-950" role="alert">{dialog.error}</p>
+      ) : dialog.html ? (
+        <iframe
+          title="Codes email preview"
+          sandbox=""
+          srcDoc={dialog.html}
+          className="h-[640px] w-full rounded-lg border border-stone-200 bg-[#F3EFE6]"
+        />
+      ) : null}
+      <div className="flex gap-3">
+        <Button type="button" variant="outline" className="flex-1" disabled={pending} onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          className="flex-1 bg-amber-600 text-white hover:bg-amber-700"
+          disabled={pending || dialog.loading || !dialog.html}
+          onClick={onSend}
+        >
+          {pending ? "Sending..." : alreadySent ? "Resend codes email" : "Send codes email"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function SubscriberCard({
   subscriber,
   onEdit,
@@ -926,6 +1081,7 @@ function SubscriberCard({
   onEditShipment,
   onDeleteShipment,
   onDeletePerk,
+  onSendCodes,
 }: {
   subscriber: FilmSubscriber;
   onEdit: () => void;
@@ -937,6 +1093,7 @@ function SubscriberCard({
   onEditShipment: (shipment: SubscriberShipment) => void;
   onDeleteShipment: (shipment: SubscriberShipment) => void;
   onDeletePerk: (perk: SubscriberPerkUse) => void;
+  onSendCodes: () => void;
 }) {
   const prints = freePrintsThisMonth(subscriber.perk_uses);
   const earlierPrints = perkHistory(subscriber.perk_uses, "SUBFREEPRINTS")
@@ -947,6 +1104,7 @@ function SubscriberCard({
   const tally = filmsSentTally(subscriber.shipments);
   const expected = nextOrderExpectedLabel(subscriber.orders, subscriber.frequency);
   const hasExpectedDate = expected.startsWith("Next order expected");
+  const sentLabel = codesEmailSentLabel(subscriber.codes_email_sent_at);
 
   return (
     <article className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
@@ -966,6 +1124,12 @@ function SubscriberCard({
         <Mail className="h-4 w-4 shrink-0 text-slate-400" />
         {subscriber.email}
       </p>
+      {sentLabel ? (
+        <p className="mt-2 text-sm text-slate-600">{sentLabel}</p>
+      ) : null}
+      <Button type="button" variant="outline" size="sm" className="mt-3 border-stone-200" onClick={onSendCodes}>
+        {subscriber.codes_email_sent_at ? "Resend codes email" : "Send codes email"}
+      </Button>
       {subscriber.squarespace_order_number ? (
         <p className="mt-1 text-sm text-slate-600">Squarespace order {subscriber.squarespace_order_number}</p>
       ) : null}

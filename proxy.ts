@@ -4,6 +4,7 @@ import { PASSWORD_UPDATE_PATH } from "@/lib/auth-redirect";
 import { isMarketingPreview } from "@/lib/marketing/access";
 import { isPhotoReviewPreview } from "@/lib/photo-submissions";
 import { isStaffEmail, isStaffPath } from "@/lib/staff-auth";
+import { isSubscribersPreview } from "@/lib/subscribers-preview";
 
 const NOT_STAFF_ERROR = "not-staff";
 
@@ -17,7 +18,11 @@ export async function proxy(request: NextRequest) {
   const earlyPath = request.nextUrl.pathname;
   const earlyPreview = request.nextUrl.searchParams.get("preview");
   // Dev-only layout previews do not need a session. Production never takes this branch.
-  if (isMarketingPreview(earlyPath, earlyPreview) || isPhotoReviewPreview(earlyPath, earlyPreview)) {
+  if (
+    isMarketingPreview(earlyPath, earlyPreview)
+    || isPhotoReviewPreview(earlyPath, earlyPreview)
+    || isSubscribersPreview(earlyPath, earlyPreview)
+  ) {
     return NextResponse.next();
   }
 
@@ -78,7 +83,8 @@ export async function proxy(request: NextRequest) {
   // Sample review page for local screenshots. Production still requires staff.
   const photoPreview = isPhotoReviewPreview(path, request.nextUrl.searchParams.get("preview"));
   const marketingPreview = isMarketingPreview(path, request.nextUrl.searchParams.get("preview"));
-  const layoutPreview = photoPreview || marketingPreview;
+  const subscribersPreview = isSubscribersPreview(path, request.nextUrl.searchParams.get("preview"));
+  const layoutPreview = photoPreview || marketingPreview || subscribersPreview;
 
   // Signed-in account that is not on STAFF_EMAILS. Sign them out so the
   // session cannot be reused, and tell them why on the login page.
