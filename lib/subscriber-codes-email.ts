@@ -5,8 +5,6 @@ import {
   subscriberFirstName,
 } from "@/lib/subscriber-codes-email-label";
 
-export const SUBSCRIBER_CODES_HEADER_URL = "https://trackmyfilm.com/email/subscriber-codes-header.png";
-
 export const SUBSCRIBER_CODES_PREHEADER =
   "20% off developing, 40% off all printing, and a free set of 4x6” prints once a month.";
 
@@ -47,17 +45,16 @@ function subscriberCodesEmailText(firstName: string): string {
     "",
     "Thank you for being a film subscriber. Here are the codes for your perks — keep this note handy for checkout.",
     "",
-    "FREE 4x6” PRINTS",
+    "Your subscriber codes",
+    "",
+    "SUBFREEPRINTS",
     "One free set of 4x6” prints with your developing. Once a month.",
-    "Code: SUBFREEPRINTS",
     "",
-    "20% OFF DEVELOPING",
-    "Ongoing. Use on any order.",
-    "Code: SUBDEV20",
+    "SUBDEV20",
+    "20% off developing. Ongoing. Use on any order.",
     "",
-    "40% OFF ALL PRINTING",
-    "Applies to all printing, any size. Ongoing. Use on any order.",
-    "Code: SUBPRINTS40",
+    "SUBPRINTS40",
+    "40% off all printing. Applies to all printing, any size. Ongoing. Use on any order.",
     "",
     "How to use your codes",
     "Add developing or prints to your order at yoursdurham.com, then enter the matching code at checkout.",
@@ -67,10 +64,11 @@ function subscriberCodesEmailText(firstName: string): string {
     "",
     "Questions? Just reply to this email.",
     "",
-    "Yours,",
-    "209 N. Gregson St.",
-    "Durham, NC 27701",
+    "Yours, Durham",
     "https://www.yoursdurham.com/",
+    "209 N. Gregson St. Durham, NC 27701",
+    "Retail: Thurs 5-7pm & Sat 11-2pm",
+    "Film Drop & Rentals: 24/7",
     "",
     "You're receiving this because you have a film subscription with Yours, Durham.",
   ].join("\n");
@@ -85,7 +83,6 @@ export function buildSubscriberCodesEmail(template: string, firstName: string): 
   let html = template.replace(UNSUBSCRIBE_ROW, "");
   html = stripNonConditionalComments(html);
   html = html.split(FIRST_NAME_TOKEN).join(escapeHtml(name));
-  html = html.split(IMAGE_TOKEN).join(SUBSCRIBER_CODES_HEADER_URL);
   assertNoSubscriberCodesPlaceholders(html);
   if (/unsubscribe/i.test(html)) {
     throw new SubscriberCodesEmailError("Subscriber codes email still has an unsubscribe link.");

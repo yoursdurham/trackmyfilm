@@ -1050,7 +1050,7 @@ function CodesEmailConfirm({
           title="Codes email preview"
           sandbox=""
           srcDoc={dialog.html}
-          className="h-[640px] w-full rounded-lg border border-stone-200 bg-[#F3EFE6]"
+          className="h-[640px] w-full rounded-lg border border-stone-200 bg-[#FFF6D3]"
         />
       ) : null}
       <div className="flex gap-3">
