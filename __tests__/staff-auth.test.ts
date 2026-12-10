@@ -243,4 +243,21 @@ describe("staff pages", () => {
     expect(dashboard.headers.get("location")).toContain("/login");
     vi.unstubAllEnvs();
   });
+
+  it("allows the subscribers sample only outside production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const production = await proxy(new NextRequest("http://localhost/subscribers?preview=1"));
+    expect(production.headers.get("location")).toContain("/login");
+
+    vi.stubEnv("NODE_ENV", "development");
+    const sample = await proxy(new NextRequest("http://localhost/subscribers?preview=1"));
+    expect(sample.headers.get("location")).toBeNull();
+
+    const email = await proxy(new NextRequest("http://localhost/subscribers/codes-email?preview=1"));
+    expect(email.headers.get("location")).toBeNull();
+
+    const nested = await proxy(new NextRequest("http://localhost/subscribers/someone?preview=1"));
+    expect(nested.headers.get("location")).toContain("/login");
+    vi.unstubAllEnvs();
+  });
 });

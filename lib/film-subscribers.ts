@@ -125,6 +125,8 @@ export type FilmSubscriber = {
   perk_uses: SubscriberPerkUse[];
   orders: SubscriberOrder[];
   shipments: SubscriberShipment[];
+  /** Latest successful codes email. Missing when that log has not been read. */
+  codes_email_sent_at?: string | null;
 };
 
 export type SubscriberDraft = {

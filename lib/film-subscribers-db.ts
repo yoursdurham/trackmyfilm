@@ -34,7 +34,7 @@ import {
 import { parseDateOnly } from "@/lib/dropoff-date";
 
 const MIGRATION_MESSAGE =
-  "Subscriber tables are not up to date. Run supabase/migrations/036_film_subscribers.sql and supabase/migrations/037_subscriber_frequency_and_shipments.sql in the Supabase SQL editor.";
+  "Subscriber tables are not up to date. Run supabase/migrations/036_film_subscribers.sql, supabase/migrations/037_subscriber_frequency_and_shipments.sql, and supabase/migrations/038_subscriber_emails.sql in the Supabase SQL editor.";
 
 const SUBSCRIBER_SELECT = `
   id, customer_id, name, email, plan, frequency, status, start_date,
@@ -162,11 +162,75 @@ function raise(error: DbError, action: string): never {
 
 function isMissingTable(error: DbError): boolean {
   const message = error.message ?? "";
-  const mentionsSchema = /film_subscribers|subscriber_perk_uses|subscriber_orders|subscriber_shipments|subscriber_shipment_items|\bfrequency\b/i.test(message);
+  const mentionsSchema = /film_subscribers|subscriber_perk_uses|subscriber_orders|subscriber_shipments|subscriber_shipment_items|subscriber_emails|\bfrequency\b/i.test(message);
   return error.code === "42P01"
     || error.code === "PGRST205"
     || (error.code === "PGRST204" && mentionsSchema)
     || (mentionsSchema && /does not exist|schema cache|could not find/i.test(message));
+}
+
+/** null when migration 038 has not been applied yet, so the rest of the page still loads. */
+async function latestCodesEmailSentAt(): Promise<Map<string, string> | null> {
+  const { data, error } = await supabase()
+    .from("subscriber_emails")
+    .select("subscriber_id, sent_at")
+    .eq("template", "subscriber_codes")
+    .eq("status", "sent")
+    .order("sent_at", { ascending: false });
+  if (error) {
+    if (isMissingTable(error)) return null;
+    raise(error, "list codes emails");
+  }
+  const sent = new Map<string, string>();
+  for (const row of (data ?? []) as { subscriber_id: string; sent_at: string }[]) {
+    if (row.sent_at && !sent.has(row.subscriber_id)) sent.set(row.subscriber_id, row.sent_at);
+  }
+  return sent;
+}
+
+async function codesEmailSentAt(subscriberId: string): Promise<string | null> {
+  const { data, error } = await supabase()
+    .from("subscriber_emails")
+    .select("sent_at")
+    .eq("subscriber_id", subscriberId)
+    .eq("template", "subscriber_codes")
+    .eq("status", "sent")
+    .order("sent_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    if (isMissingTable(error)) return null;
+    raise(error, "codes email");
+  }
+  return (data as { sent_at?: string } | null)?.sent_at ?? null;
+}
+
+export type SubscriberEmailLog = {
+  subscriberId: string;
+  template: "subscriber_codes";
+  toEmail: string;
+  resendId: string | null;
+  status: "sent" | "failed";
+  error: string | null;
+};
+
+export async function recordSubscriberEmail(entry: SubscriberEmailLog): Promise<{ id: string; sent_at: string }> {
+  const errorText = entry.error?.trim() ? entry.error.trim().slice(0, 500) : null;
+  const { data, error } = await supabase()
+    .from("subscriber_emails")
+    .insert({
+      subscriber_id: entry.subscriberId,
+      template: entry.template,
+      to_email: entry.toEmail,
+      resend_id: entry.resendId,
+      status: entry.status,
+      error: entry.status === "failed" ? (errorText || "The codes email could not be sent.") : null,
+    })
+    .select("id, sent_at")
+    .single();
+  if (error) raise(error, "log codes email");
+  const row = data as { id: string; sent_at: string };
+  return { id: row.id, sent_at: row.sent_at };
 }
 
 function mapPerk(row: PerkRow): SubscriberPerkUse | null {
@@ -290,7 +354,10 @@ async function readSubscriber(id: string): Promise<FilmSubscriber | null> {
     .eq("id", id)
     .maybeSingle();
   if (error) raise(error, "read");
-  return data ? mapSubscriber(data as SubscriberRow) : null;
+  if (!data) return null;
+  const subscriber = mapSubscriber(data as SubscriberRow);
+  subscriber.codes_email_sent_at = await codesEmailSentAt(id);
+  return subscriber;
 }
 
 export async function listFilmSubscribers(): Promise<FilmSubscriber[]> {
@@ -298,7 +365,17 @@ export async function listFilmSubscribers(): Promise<FilmSubscriber[]> {
     .from("film_subscribers")
     .select(SUBSCRIBER_SELECT);
   if (error) raise(error, "list");
-  return sortSubscribers(((data ?? []) as SubscriberRow[]).map(mapSubscriber));
+  const subscribers = sortSubscribers(((data ?? []) as SubscriberRow[]).map(mapSubscriber));
+  const sent = await latestCodesEmailSentAt();
+  if (!sent) return subscribers;
+  return subscribers.map((subscriber) => ({
+    ...subscriber,
+    codes_email_sent_at: sent.get(subscriber.id) ?? null,
+  }));
+}
+
+export async function getFilmSubscriber(id: string): Promise<FilmSubscriber> {
+  return requireSubscriber(id);
 }
 
 export async function createFilmSubscriber(draft: SubscriberDraft): Promise<FilmSubscriber> {
