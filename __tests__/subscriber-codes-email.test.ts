@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextResponse } from "next/server";
 import { SUBSCRIBER_CODES_EMAIL_HTML } from "@/lib/emails/subscriber-codes-template";
 import {
-  SUBSCRIBER_CODES_HEADER_URL,
   SUBSCRIBER_CODES_PREHEADER,
   SubscriberCodesEmailError,
   buildSubscriberCodesEmail,
@@ -52,26 +51,36 @@ describe("subscriber codes email", () => {
     expect(SUBSCRIBER_CODES_EMAIL_HTML).toBe(file);
   });
 
-  it("uses the first name, the hosted header, and no leftover placeholders", () => {
+  it("uses the first name, the order-email shell, and no leftover placeholders", () => {
     const message = renderSubscriberCodesEmail({ firstName: "Alex Rivera" });
     expect(message.subject).toBe("Your subscriber codes from Yours,");
     expect(message.html).toContain("Hi Alex,");
-    expect(message.html).toContain(SUBSCRIBER_CODES_HEADER_URL);
-    expect(message.html).toContain("width=\"600\"");
-    expect(message.html).toContain("SUBFREEPRINTS");
-    expect(message.html).toContain("SUBDEV20");
-    expect(message.html).toContain("SUBPRINTS40");
+    expect(message.html).toContain("background-color:#FFF6D3");
+    expect(message.html).toContain("https://resend-attachments.s3.amazonaws.com/2e2b8c4f-a332-479f-bf11-dffb26cc7d90");
+    expect(message.html).toContain("background-color:#A1CC93");
+    expect(message.html).toContain("Order developing");
+    expect(message.html).toContain("https://www.yoursdurham.com/develop");
+    expect(message.html.match(/SUBFREEPRINTS/g)).toEqual(["SUBFREEPRINTS"]);
+    expect(message.html.match(/SUBDEV20/g)).toEqual(["SUBDEV20"]);
+    expect(message.html.match(/SUBPRINTS40/g)).toEqual(["SUBPRINTS40"]);
+    expect(message.html).toContain("One free set of 4x6&rdquo; prints with your developing. Once a month.");
+    expect(message.html).toContain("20% off developing. Ongoing. Use on any order.");
+    expect(message.html).toContain("40% off all printing. Applies to all printing, any size. Ongoing. Use on any order.");
+    expect(message.html).toContain("How to use your codes");
+    expect(message.html).toContain("Questions? Just reply to this email.");
     expect(message.html).toContain("You&rsquo;re receiving this because you have a film subscription with");
     expect(message.html).toContain("Yours, Durham.");
-    expect(message.html).toContain(`4x6&rdquo; prints once a month`);
+    expect(message.html).toContain("4x6&rdquo; prints once a month");
     expect(message.html).toContain(SUBSCRIBER_CODES_PREHEADER.replace("4x6”", "4x6&rdquo;"));
     expect(message.html).toContain("<!--[if mso]>");
+    expect(message.html).not.toMatch(/subscriber-codes-header/i);
     expect(message.html).not.toMatch(/unsubscribe/i);
     expect(message.html).not.toContain("{{{");
     expect(message.html).not.toContain("}}}");
     expect(message.html).not.toContain("IMAGE_URL_HERE");
     expect(message.text).toContain("Hi Alex,");
-    expect(message.text).toContain("Code: SUBPRINTS40");
+    expect(message.text).toContain("SUBPRINTS40");
+    expect(message.text).toContain("40% off all printing. Applies to all printing, any size. Ongoing. Use on any order.");
     expect(message.text).not.toMatch(/unsubscribe/i);
   });
 
@@ -88,7 +97,8 @@ describe("subscriber codes email", () => {
 
   it("throws when a placeholder would survive", () => {
     expect(() => buildSubscriberCodesEmail("<p>{{{OTHER}}}</p>", "Alex")).toThrow(SubscriberCodesEmailError);
-    expect(() => buildSubscriberCodesEmail("<p>IMAGE_URL_HERE</p><p>Hi {{{FIRST_NAME|there}}},</p>", "Alex")).not.toThrow();
+    expect(() => buildSubscriberCodesEmail("<p>IMAGE_URL_HERE</p><p>Hi {{{FIRST_NAME|there}}},</p>", "Alex")).toThrow(SubscriberCodesEmailError);
+    expect(buildSubscriberCodesEmail("<p>Hi {{{FIRST_NAME|there}}},</p>", "Alex").html).toContain("Hi Alex,");
   });
 
   it("formats the send day in Eastern time", () => {

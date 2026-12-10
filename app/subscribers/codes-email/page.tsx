@@ -55,7 +55,7 @@ export default async function SubscriberCodesEmailPage({
           title="Subscriber codes email"
           sandbox=""
           srcDoc={message.html}
-          className="h-[1100px] w-full rounded-xl border border-stone-200 bg-[#F3EFE6]"
+          className="h-[1100px] w-full rounded-xl border border-stone-200 bg-[#FFF6D3]"
         />
         <p className="text-sm">
           <Link
