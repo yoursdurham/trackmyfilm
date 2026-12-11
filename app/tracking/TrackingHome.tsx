@@ -700,7 +700,7 @@ export default function TrackingHome({
                       return !hasPrints ? (
                         <div className="mt-4 border-t border-slate-100 pt-4">
                           <a
-                            href="https://www.yoursdurham.com/filmdev/4x6-prints"
+                            href="https://prints.yoursdurham.com"
                             target="_blank"
                             rel="noopener noreferrer"
                             className="flex items-center justify-center gap-2 rounded-xl bg-[#C5AED7] px-4 py-3 font-jetbrains text-sm font-bold text-neutral-900 transition-colors hover:bg-[#b79dce] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-2"
