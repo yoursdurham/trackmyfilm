@@ -43,18 +43,23 @@ const FREQUENCY_MONTHS: Record<BillingFrequency, number> = {
   quarterly: 3,
 };
 
-export const PERK_LABELS: Record<PerkCode, { title: string; detail: string }> = {
+export const PERK_LABELS: Record<PerkCode, { title: string; detail: string; checkoutCode: string }> = {
   SUBFREEPRINTS: {
     title: "Free prints",
     detail: "One free set of 4x6” prints with developing, once each month",
+    checkoutCode: "SUBFREEPRINTS",
   },
   SUBDEV20: {
     title: "20% off developing",
     detail: "20% off developing",
+    checkoutCode: "SUBDEV20",
   },
+  // Logged as SUBPRINTS40 so existing rows and the database check stay valid.
+  // Customers enter SUB40PRINTS at the print site.
   SUBPRINTS40: {
-    title: "40% off printing",
-    detail: "40% off printing",
+    title: "40% off prints",
+    detail: "40% off prints with code SUB40PRINTS at prints.yoursdurham.com",
+    checkoutCode: "SUB40PRINTS",
   },
 };
 

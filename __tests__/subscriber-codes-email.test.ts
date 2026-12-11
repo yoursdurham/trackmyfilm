@@ -60,12 +60,16 @@ describe("subscriber codes email", () => {
     expect(message.html).toContain("background-color:#A1CC93");
     expect(message.html).toContain("Order developing");
     expect(message.html).toContain("https://www.yoursdurham.com/develop");
+    expect(message.html).toContain("Order prints");
+    expect(message.html).toContain("https://prints.yoursdurham.com");
     expect(message.html.match(/SUBFREEPRINTS/g)).toEqual(["SUBFREEPRINTS"]);
     expect(message.html.match(/SUBDEV20/g)).toEqual(["SUBDEV20"]);
-    expect(message.html.match(/SUBPRINTS40/g)).toEqual(["SUBPRINTS40"]);
+    expect(message.html.match(/SUB40PRINTS/g)).toEqual(["SUB40PRINTS", "SUB40PRINTS"]);
+    expect(message.html).not.toContain("SUBPRINTS40");
     expect(message.html).toContain("One free set of 4x6&rdquo; prints with your developing. Once a month.");
     expect(message.html).toContain("20% off developing. Ongoing. Use on any order.");
-    expect(message.html).toContain("40% off all printing. Applies to all printing, any size. Ongoing. Use on any order.");
+    expect(message.html).toContain("40% off prints with code SUB40PRINTS at");
+    expect(message.html).toContain(">prints.yoursdurham.com</a>.");
     expect(message.html).toContain("How to use your codes");
     expect(message.html).toContain("Questions? Just reply to this email.");
     expect(message.html).toContain("You&rsquo;re receiving this because you have a film subscription with");
@@ -79,8 +83,11 @@ describe("subscriber codes email", () => {
     expect(message.html).not.toContain("}}}");
     expect(message.html).not.toContain("IMAGE_URL_HERE");
     expect(message.text).toContain("Hi Alex,");
-    expect(message.text).toContain("SUBPRINTS40");
-    expect(message.text).toContain("40% off all printing. Applies to all printing, any size. Ongoing. Use on any order.");
+    expect(message.text).toContain("SUB40PRINTS");
+    expect(message.text).not.toContain("SUBPRINTS40");
+    expect(message.text).toContain("40% off prints with code SUB40PRINTS at prints.yoursdurham.com.");
+    expect(message.text).toContain("Order prints: https://prints.yoursdurham.com");
+    expect(message.text).toContain("Add developing to your order at yoursdurham.com, then enter the matching code at checkout. Order prints at prints.yoursdurham.com.");
     expect(message.text).not.toMatch(/unsubscribe/i);
   });
 

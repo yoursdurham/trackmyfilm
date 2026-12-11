@@ -539,7 +539,16 @@ export default function SubscribersScreen({
         </section>
 
         <p className="text-sm leading-relaxed text-slate-600">
-          A film subscription at Yours, includes one free set of 4x6” prints with developing each month, 20% off developing, and 40% off printing. Log a perk when you use the code at checkout. The Squarespace codes are SUBFREEPRINTS, SUBDEV20, and SUBPRINTS40.
+          A film subscription at Yours, includes one free set of 4x6” prints with developing each month, 20% off developing, and 40% off prints with code SUB40PRINTS at{" "}
+          <a
+            href="https://prints.yoursdurham.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline decoration-slate-300 underline-offset-2"
+          >
+            prints.yoursdurham.com
+          </a>
+          . Log a perk when you use the code at checkout. The codes are SUBFREEPRINTS, SUBDEV20, and SUB40PRINTS.
         </p>
         <p className="text-sm leading-relaxed text-slate-600">
           <Link
@@ -693,7 +702,7 @@ export default function SubscribersScreen({
                 >
                   <option value="">Choose a perk</option>
                   {PERK_CODES.map((code) => (
-                    <option key={code} value={code}>{PERK_LABELS[code].title} ({code})</option>
+                    <option key={code} value={code}>{PERK_LABELS[code].title} ({PERK_LABELS[code].checkoutCode})</option>
                   ))}
                 </select>
               </Field>
@@ -1275,7 +1284,7 @@ function SubscriberCard({
             <section key={code}>
               <h3 className="text-sm font-medium text-slate-800">{PERK_LABELS[code].title}</h3>
               <p className="text-sm text-slate-600">
-                {timesUsedLabel(history.length)} · code {code}
+                {timesUsedLabel(history.length)} · code {PERK_LABELS[code].checkoutCode}
               </p>
               {history.length > 0 ? (
                 <ul className="mt-2 space-y-2">

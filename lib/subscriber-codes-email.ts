@@ -6,7 +6,7 @@ import {
 } from "@/lib/subscriber-codes-email-label";
 
 export const SUBSCRIBER_CODES_PREHEADER =
-  "20% off developing, 40% off all printing, and a free set of 4x6” prints once a month.";
+  "20% off developing, 40% off prints at prints.yoursdurham.com, and a free set of 4x6” prints once a month.";
 
 const FIRST_NAME_TOKEN = "{{{FIRST_NAME|there}}}";
 const IMAGE_TOKEN = "IMAGE_URL_HERE";
@@ -53,14 +53,17 @@ function subscriberCodesEmailText(firstName: string): string {
     "SUBDEV20",
     "20% off developing. Ongoing. Use on any order.",
     "",
-    "SUBPRINTS40",
-    "40% off all printing. Applies to all printing, any size. Ongoing. Use on any order.",
+    "SUB40PRINTS",
+    "40% off prints with code SUB40PRINTS at prints.yoursdurham.com.",
+    "https://prints.yoursdurham.com",
     "",
     "How to use your codes",
-    "Add developing or prints to your order at yoursdurham.com, then enter the matching code at checkout.",
+    "Add developing to your order at yoursdurham.com, then enter the matching code at checkout. Order prints at prints.yoursdurham.com.",
     "https://www.yoursdurham.com/",
+    "https://prints.yoursdurham.com",
     "",
     "Order developing: https://www.yoursdurham.com/develop",
+    "Order prints: https://prints.yoursdurham.com",
     "",
     "Questions? Just reply to this email.",
     "",
