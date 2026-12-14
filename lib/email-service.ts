@@ -4,8 +4,11 @@ import { pendingBatchLabel, type ScanDeliveryBatch } from "@/lib/scan-batch";
 import { scanNotesForEmail, scanNotesHtml } from "@/lib/scan-notes";
 import {
   computeCustomerEmailStats,
+  daysSinceLastDrop,
   EMPTY_CUSTOMER_EMAIL_STATS,
+  EMPTY_LAST_DROP_STAT,
   type CustomerEmailStats,
+  type LastDropStat,
 } from "@/lib/customer-email-stats";
 import { filmDropStatusNotice, FILM_DROP_STATUS_NOTICE_VARIABLES } from "@/lib/film-drop-status-notice";
 import {
@@ -55,12 +58,17 @@ function partialEmailDedupField(batch: ScanDeliveryBatch): keyof FilmOrder {
   return batch === "Color" ? "color_partial_email_sent_at" : "bw_partial_email_sent_at";
 }
 
-/** Stats never block a send. A lookup failure leaves the three variables blank. */
-async function customerEmailStatsFor(order: FilmOrder, email: string): Promise<CustomerEmailStats> {
+type EmailCustomerStats = CustomerEmailStats & LastDropStat;
+
+/** Stats never block a send. A lookup failure leaves every stat variable blank. */
+async function customerEmailStatsFor(order: FilmOrder, email: string): Promise<EmailCustomerStats> {
   try {
     const found = await getOrdersByCustomerEmail(email);
     const orders = found.some((row) => row.id === order.id) ? found : [...found, order];
-    return computeCustomerEmailStats(orders);
+    return {
+      ...computeCustomerEmailStats(orders),
+      ...daysSinceLastDrop(orders, order),
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown customer stats error";
     console.error("[email] Customer stats unavailable, sending without them:", {
@@ -68,7 +76,7 @@ async function customerEmailStatsFor(order: FilmOrder, email: string): Promise<C
       orderNumber: order.order_number,
       error: message,
     });
-    return { ...EMPTY_CUSTOMER_EMAIL_STATS };
+    return { ...EMPTY_CUSTOMER_EMAIL_STATS, ...EMPTY_LAST_DROP_STAT };
   }
 }
 
@@ -292,6 +300,8 @@ const variables: Record<string, string> = {
   variables.rolls_dropped_off = customerStats.rolls_dropped_off;
   variables.top_stock = customerStats.top_stock;
   variables.days_since_first_drop = customerStats.days_since_first_drop;
+  variables.days_since_last_drop = customerStats.days_since_last_drop;
+  variables.days_since_last_drop_label = customerStats.days_since_last_drop_label;
 
   return {
     outcome: "ready",
