@@ -1,4 +1,5 @@
 import { isBlankRoll } from "./blank-roll";
+import { parseDateOnly } from "./dropoff-date";
 import { correctFilmStockSpelling } from "./film-stocks";
 import type { FilmOrder } from "./types";
 
@@ -16,6 +17,30 @@ export const EMPTY_CUSTOMER_EMAIL_STATS: CustomerEmailStats = {
   top_stock: "",
   days_since_first_drop: "",
 };
+
+/** Big line and small line for the third cell of the email footer. */
+export type LastDropStat = {
+  days_since_last_drop: string;
+  days_since_last_drop_label: string;
+};
+
+export const EMPTY_LAST_DROP_STAT: LastDropStat = {
+  days_since_last_drop: "",
+  days_since_last_drop_label: "",
+};
+
+/**
+ * A first drop keeps the three-column footer. The big line says "first" and
+ * the small line says "drop with us!", which reads as one phrase. Hiding the
+ * cell would need a conditional the published templates cannot do.
+ */
+const FIRST_DROP_STAT: LastDropStat = {
+  days_since_last_drop: "first",
+  days_since_last_drop_label: "drop with us!",
+};
+
+const LAST_DROP_LABEL = "days since your last drop";
+const LAST_DROP_LABEL_ONE = "day since your last drop";
 
 type StockHit = {
   count: number;
@@ -113,6 +138,86 @@ function topStock(orders: FilmOrder[]): string {
     }
   }
   return bestStock;
+}
+
+function calendarDaysBetween(earlierKey: string, laterKey: string): number {
+  const start = Date.parse(`${earlierKey}T00:00:00Z`);
+  const end = Date.parse(`${laterKey}T00:00:00Z`);
+  if (Number.isNaN(start) || Number.isNaN(end)) return 0;
+  return Math.max(0, Math.round((end - start) / DAY_MS));
+}
+
+/**
+ * The shop drop-off day. A stored YYYY-MM-DD wins. Otherwise the received
+ * timestamp, then created_at, in America/New_York.
+ */
+function dropoffCalendarKey(order: FilmOrder): string | null {
+  const fromDropoff = parseDateOnly(order.dropoff_date);
+  if (fromDropoff) return fromDropoff;
+  const raw = order.received_by_yours_at || order.created_at;
+  if (!raw) return null;
+  return shopCalendarKey(raw);
+}
+
+type DropMoment = {
+  key: string;
+  at: number;
+  dropoffNumber: number;
+  id: string;
+};
+
+function dropMoment(order: FilmOrder): DropMoment | null {
+  const key = dropoffCalendarKey(order);
+  if (!key) return null;
+  const dropoffNumber = Number.isFinite(order.dropoff_number) ? order.dropoff_number : 0;
+  return { key, at: recencyMillis(order), dropoffNumber, id: order.id };
+}
+
+/** Negative when `left` happened before `right`. */
+function compareDropMoments(left: DropMoment, right: DropMoment): number {
+  if (left.key !== right.key) return left.key < right.key ? -1 : 1;
+  if (left.at !== right.at) return left.at < right.at ? -1 : 1;
+  if (left.dropoffNumber !== right.dropoffNumber) {
+    return left.dropoffNumber < right.dropoffNumber ? -1 : 1;
+  }
+  if (left.id !== right.id) return left.id < right.id ? -1 : 1;
+  return 0;
+}
+
+/**
+ * Days between this email's drop-off date and the customer's most recent
+ * earlier drop. The label is "day" for a one-day gap. A customer with no
+ * earlier drop gets "first" / "drop with us!" rather than 0. A gap we cannot
+ * place stays blank.
+ */
+export function daysSinceLastDrop(orders: FilmOrder[], current: FilmOrder): LastDropStat {
+  const currentMoment = dropMoment(current);
+  if (!currentMoment) {
+    const hasAnotherOrder = orders.some((order) => order.id !== current.id);
+    return hasAnotherOrder ? { ...EMPTY_LAST_DROP_STAT } : { ...FIRST_DROP_STAT };
+  }
+
+  let previous: DropMoment | null = null;
+  for (const order of orders) {
+    if (order.id === current.id) continue;
+    const moment = dropMoment(order);
+    if (!moment || compareDropMoments(moment, currentMoment) >= 0) continue;
+    if (!previous || compareDropMoments(moment, previous) > 0) previous = moment;
+  }
+
+  if (!previous) return { ...FIRST_DROP_STAT };
+
+  const days = calendarDaysBetween(previous.key, currentMoment.key);
+  if (days === 1) {
+    return {
+      days_since_last_drop: "1",
+      days_since_last_drop_label: LAST_DROP_LABEL_ONE,
+    };
+  }
+  return {
+    days_since_last_drop: String(days),
+    days_since_last_drop_label: LAST_DROP_LABEL,
+  };
 }
 
 function earliestDropKey(orders: FilmOrder[]): string | null {
