@@ -26,8 +26,8 @@ import { FRONT_WINDOW_SLUG, isOpenSignMode, openSignForceUntil, resolveOpenSignM
 import { sanitizeFilmMenu } from "@/lib/film-menu";
 import {
   sanitizeStudioLines,
-  studioCheckoutLinesFromRow,
-  studioInfoLinesFromRow,
+  studioCheckoutLinesForDisplay,
+  studioInfoLinesForDisplay,
 } from "@/lib/studio-info";
 
 export const DISPLAY_THEME = "yours-clean";
@@ -275,6 +275,40 @@ export function displayUsesCrtTheme(mode: string): boolean {
   return CRT_DEFAULT_MODES.has(mode);
 }
 
+export const STUDIO_DISPLAY_MODES = [
+  "studio_active",
+  "studio_welcome",
+  "studio_upcoming",
+  "studio_ending_soon",
+] as const;
+
+export function isStudioDisplayMode(mode: string): boolean {
+  return (STUDIO_DISPLAY_MODES as readonly string[]).includes(mode);
+}
+
+/** Front window never shows studio sessions, even from a stale cache. */
+export const FRONT_WINDOW_STUDIO_FALLBACK_MODE = "film_stats";
+
+export function payloadForDisplaySlug(slug: string, payload: DisplayPayload): DisplayPayload {
+  if (slug !== FRONT_WINDOW_SLUG) return payload;
+  const data = { ...payload.data };
+  delete data.infoLines;
+  delete data.checkoutLines;
+  delete data.firstName;
+  delete data.sessionType;
+  delete data.start;
+  delete data.end;
+  if (!isStudioDisplayMode(payload.mode)) {
+    return { ...payload, data };
+  }
+  return {
+    ...payload,
+    mode: FRONT_WINDOW_STUDIO_FALLBACK_MODE,
+    theme: themeForMode(FRONT_WINDOW_STUDIO_FALLBACK_MODE, payload.theme),
+    data: {},
+  };
+}
+
 export function displayUsesAirportTheme(mode: string): boolean {
   return mode === "film_departures";
 }
@@ -501,21 +535,21 @@ function dataForMode(
     return withStudioLines(
       pickStudio(input.studio?.endingSoon),
       STUDIO_CHECKOUT_KEY,
-      studioCheckoutLinesFromRow(input.display.studio_checkout_lines),
+      studioCheckoutLinesForDisplay(input.display.slug, input.display.studio_checkout_lines),
     );
   }
   if (mode === "studio_active") {
     return withStudioLines(
       pickStudio(input.studio?.active),
       STUDIO_INFO_KEY,
-      studioInfoLinesFromRow(input.display.studio_info_lines),
+      studioInfoLinesForDisplay(input.display.slug, input.display.studio_info_lines),
     );
   }
   if (mode === "studio_welcome") {
     return withStudioLines(
       pickStudio(input.studio?.welcome),
       STUDIO_INFO_KEY,
-      studioInfoLinesFromRow(input.display.studio_info_lines),
+      studioInfoLinesForDisplay(input.display.slug, input.display.studio_info_lines),
     );
   }
   if (mode === "studio_upcoming") return pickStudio(input.studio?.upcoming);
@@ -588,13 +622,14 @@ export function resolveDisplayState(input: DisplayResolveInput): ResolvedDisplay
     }
   }
 
-  if (input.studio?.endingSoon) {
+  const allowStudio = input.display.slug !== FRONT_WINDOW_SLUG;
+  if (allowStudio && input.studio?.endingSoon) {
     candidates.push({
       mode: "studio_ending_soon",
       priority: DISPLAY_PRIORITY.studioActive,
       data: dataForMode("studio_ending_soon", input),
     });
-  } else if (input.studio?.active) {
+  } else if (allowStudio && input.studio?.active) {
     candidates.push({
       mode: "studio_active",
       priority: DISPLAY_PRIORITY.studioActive,
@@ -602,7 +637,7 @@ export function resolveDisplayState(input: DisplayResolveInput): ResolvedDisplay
     });
   }
 
-  if (input.studio?.welcome) {
+  if (allowStudio && input.studio?.welcome) {
     candidates.push({
       mode: "studio_welcome",
       priority: DISPLAY_PRIORITY.studioWelcome,
@@ -610,7 +645,7 @@ export function resolveDisplayState(input: DisplayResolveInput): ResolvedDisplay
     });
   }
 
-  if (input.studio?.upcoming) {
+  if (allowStudio && input.studio?.upcoming) {
     candidates.push({
       mode: "studio_upcoming",
       priority: DISPLAY_PRIORITY.studioUpcoming,
@@ -620,13 +655,19 @@ export function resolveDisplayState(input: DisplayResolveInput): ResolvedDisplay
 
   const playlistItem = activePlaylistItem(input.playlist);
   if (playlistItem) {
+    const playlistMode = !allowStudio && isStudioDisplayMode(playlistItem.mode)
+      ? FRONT_WINDOW_STUDIO_FALLBACK_MODE
+      : playlistItem.mode;
     candidates.push({
-      mode: playlistItem.mode,
+      mode: playlistMode,
       priority: DISPLAY_PRIORITY.playlistOrDefault,
-      data: dataForMode(playlistItem.mode, input, playlistItem.data ?? null),
+      data: dataForMode(playlistMode, input, playlistItem.data ?? null),
     });
   } else {
-    const defaultMode = input.display.mode?.trim() || "idle";
+    const storedMode = input.display.mode?.trim() || "idle";
+    const defaultMode = !allowStudio && isStudioDisplayMode(storedMode)
+      ? FRONT_WINDOW_STUDIO_FALLBACK_MODE
+      : storedMode;
     const data = dataForMode(defaultMode, input);
     const mode = defaultMode === "custom_message" && typeof data.message !== "string" ? "idle" : defaultMode;
     candidates.push({
@@ -637,7 +678,14 @@ export function resolveDisplayState(input: DisplayResolveInput): ResolvedDisplay
   }
 
   candidates.sort((a, b) => b.priority - a.priority);
-  const winner = candidates[0];
+  const picked = candidates[0];
+  const winner = !allowStudio && isStudioDisplayMode(picked.mode)
+    ? {
+      mode: FRONT_WINDOW_STUDIO_FALLBACK_MODE,
+      priority: DISPLAY_PRIORITY.playlistOrDefault,
+      data: dataForMode(FRONT_WINDOW_STUDIO_FALLBACK_MODE, input),
+    }
+    : picked;
   const now = input.now ?? new Date();
   const openSign = resolveOpenSignMode({
     slug: input.display.slug,
@@ -743,7 +791,8 @@ export function publicPayloadForDisplay(
   row: DisplayResolveInput["display"],
   extras?: Omit<DisplayResolveInput, "display">,
 ): DisplayPayload {
-  return toPublicDisplayPayload(resolveDisplayState({ display: row, ...extras }));
+  const payload = toPublicDisplayPayload(resolveDisplayState({ display: row, ...extras }));
+  return row.slug ? payloadForDisplaySlug(row.slug, payload) : payload;
 }
 
 /**

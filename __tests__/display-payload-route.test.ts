@@ -461,6 +461,42 @@ describe("GET /api/displays/:slug", () => {
     expect(JSON.stringify(body)).not.toMatch(/faith\.oates|919-555-0148|150\.00|4821|gravel|bookingsLeftToday/);
   });
 
+  it("never loads studio bookings or info lines for the front window", async () => {
+    mockGetDisplayBySlug.mockResolvedValue({
+      ...row,
+      slug: "front-window",
+      orientation: "landscape",
+      mode: "film_stats",
+      theme: "yours-dark",
+      override_mode: null,
+      override_payload: null,
+      show_studio_bookings: true,
+      studio_info_lines: null,
+    });
+    mockGetCachedFilmMetrics.mockResolvedValue({ rollsProcessing: 6, nextLabRun: "Friday 12:00 PM" });
+    mockGetCachedStudioAgenda.mockResolvedValue({
+      bookings: [],
+      input: {
+        welcome: {
+          firstName: "Faith",
+          sessionType: "1 Hour Session",
+          start: "2:00 PM",
+          end: "3:00 PM",
+        },
+      },
+      status: { configured: true, connected: true, bookingsLeftToday: 1, nextBookingStart: "2:00 PM" },
+    });
+
+    const response = await get("front-window");
+    const body = await response.json();
+    expect(body.mode).toBe("film_stats");
+    expect(body.data).toMatchObject({ rollsProcessing: 6 });
+    expect(body.data).not.toHaveProperty("infoLines");
+    expect(body.data).not.toHaveProperty("firstName");
+    expect(JSON.stringify(body)).not.toMatch(/Faith|Wi-Fi|password/);
+    expect(mockGetCachedStudioAgenda).not.toHaveBeenCalled();
+  });
+
   it("does not ask the calendar when studio bookings are off", async () => {
     mockGetDisplayBySlug.mockResolvedValue({
       ...row,

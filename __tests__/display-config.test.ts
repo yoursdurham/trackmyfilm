@@ -109,6 +109,23 @@ describe("display config poll", () => {
     expect(row.theme).toBe("yours-dark");
     expect(row.buildId).toBe("build-1");
   });
+
+  it("keeps studio bookings and default info lines off the front window", () => {
+    const row = toDisplayConfig({
+      slug: "front-window",
+      mode: "film_stats",
+      theme: "yours-dark",
+      is_enabled: true,
+      override_mode: null,
+      override_payload: null,
+      show_studio_bookings: true,
+      studio_info_lines: null,
+      studio_checkout_lines: null,
+    }, "build-1");
+    expect(row.showStudioBookings).toBe(false);
+    expect(row.studioInfoLines).toEqual([]);
+    expect(row.studioCheckoutLines).toEqual([]);
+  });
 });
 
 describe("reconcileDisplayConfig", () => {
@@ -368,5 +385,34 @@ describe("reconcileDisplayConfig", () => {
       current: { payload: payload(), fetchedAt: freshMenuAt },
     });
     expect(decision).toMatchObject({ payload: null, fetchContent: true, bypassCache: true });
+  });
+
+  it("does not keep a cached studio session on the front window", () => {
+    const decision = reconcile({
+      slug: "front-window",
+      config: config({
+        mode: "film_stats",
+        showStudioBookings: true,
+        openSignMode: "off",
+        showOpenSign: false,
+      }),
+      previousConfig: config({
+        mode: "film_stats",
+        showStudioBookings: true,
+        openSignMode: "off",
+        showOpenSign: false,
+      }),
+      current: {
+        payload: payload({
+          mode: "studio_welcome",
+          theme: "yours-dark",
+          data: { firstName: "Faith", infoLines: ["Wi-Fi: ExampleNet, password example123"] },
+        }),
+        fetchedAt: NOW.getTime(),
+      },
+    });
+    expect(decision.payload?.mode ?? "film_stats").not.toBe("studio_welcome");
+    expect(JSON.stringify(decision.payload ?? {})).not.toMatch(/Faith|example123/);
+    expect(decision.fetchContent).toBe(true);
   });
 });

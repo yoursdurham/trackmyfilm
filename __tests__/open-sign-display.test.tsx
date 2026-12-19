@@ -211,10 +211,12 @@ describe("open sign schedule", () => {
   it("puts the staff control only on the front window card", () => {
     const page = readFileSync("app/displays/page.tsx", "utf8");
     const control = readFileSync("components/displays/OpenSignControl.tsx", "utf8");
-    const start = page.indexOf(`display.slug === FRONT_WINDOW_SLUG`);
+    const start = page.indexOf("<OpenSignControl");
+    const blockStart = page.lastIndexOf("display.slug === FRONT_WINDOW_SLUG", start);
     const end = page.indexOf(": null}", start);
-    const block = page.slice(start, end);
+    const block = page.slice(blockStart, end);
     expect(start).toBeGreaterThan(-1);
+    expect(blockStart).toBeGreaterThan(-1);
     expect(block).toContain("<OpenSignControl");
     expect(page.replace(block, "")).not.toContain("<OpenSignControl");
     expect(control).toContain("Auto (by hours)");

@@ -2,7 +2,10 @@
  * Guest notes for the studio screen. Welcome and the active session show
  * `infoLines`. The ending-soon state shows `checkoutLines`. Door codes and
  * parking directions are intentionally not part of either list.
+ * The front window never shows these lines, including the seeded defaults.
  */
+
+import { FRONT_WINDOW_SLUG } from "@/lib/shop-hours";
 
 export const STUDIO_LINE_MAX = 180;
 export const STUDIO_LINE_LIMIT = 8;
@@ -51,4 +54,15 @@ export function studioInfoLinesFromRow(input: unknown): string[] {
 export function studioCheckoutLinesFromRow(input: unknown): string[] {
   if (input === undefined || input === null) return [...DEFAULT_STUDIO_CHECKOUT_LINES];
   return sanitizeStudioLines(input);
+}
+
+/** Front window stays empty even when the column is missing and defaults would apply. */
+export function studioInfoLinesForDisplay(slug: string | null | undefined, input: unknown): string[] {
+  if (slug === FRONT_WINDOW_SLUG) return [];
+  return studioInfoLinesFromRow(input);
+}
+
+export function studioCheckoutLinesForDisplay(slug: string | null | undefined, input: unknown): string[] {
+  if (slug === FRONT_WINDOW_SLUG) return [];
+  return studioCheckoutLinesFromRow(input);
 }

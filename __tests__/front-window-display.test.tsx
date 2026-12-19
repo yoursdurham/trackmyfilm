@@ -178,7 +178,10 @@ describe("landscape display rendering", () => {
       <DisplayPlayer slug="front-window" orientation="landscape" initial={payload("idle")} loadedBuildId="dev" preview />,
     );
     expect(idle).toContain("data-idle-layout=\"landscape\"");
-    expect(idle).toContain("Welcome");
+    expect(idle).toContain("35mm · 120 · 110");
+    expect(idle).not.toContain("The studio");
+    expect(idle).not.toContain("Welcome");
+    expect(idle).not.toContain("Make yourself at home");
     expect(idle).toContain("src=\"/logo.png\"");
 
     const menu = renderToStaticMarkup(
@@ -206,12 +209,13 @@ describe("landscape display rendering", () => {
     expect(menu).toContain("Gold 200");
   });
 
-  it("shows a first name and last initial on the window, and leaves the studio name as-is", () => {
+  it("never paints a studio session or guest lines on the front window", () => {
     const data = {
       firstName: "Avery Sample",
       sessionType: "1 Hour Session",
       start: "2:00 PM",
       end: "3:00 PM",
+      infoLines: ["Wi-Fi: ExampleNet, password example123"],
     };
     const landscape = renderToStaticMarkup(
       <DisplayPlayer
@@ -222,17 +226,34 @@ describe("landscape display rendering", () => {
         preview
       />,
     );
-    expect(landscape).toContain("AVERY S.");
+    expect(landscape).toContain("data-stats-layout=\"landscape\"");
+    expect(landscape).not.toContain("AVERY S.");
+    expect(landscape).not.toContain("Avery");
     expect(landscape).not.toContain("SAMPLE");
-    expect(landscape).toContain("data-studio-layout=\"landscape\"");
+    expect(landscape).not.toContain("data-studio-layout=\"landscape\"");
+    expect(landscape).not.toContain("Welcome");
+    expect(landscape).not.toContain("example123");
+    expect(landscape).not.toContain("Studio info");
 
     const portrait = renderToStaticMarkup(
       <YoursCleanScreen payload={payload("studio_welcome", { ...data, firstName: "Avery" })} />,
     );
     expect(portrait).toContain(">Avery<");
+    expect(portrait).toContain("example123");
     expect(portrait).not.toContain("AVERY S.");
     expect(portrait).not.toContain("data-display-chrome=\"tmf\"");
     expect(portrait).not.toContain("#0a0a0a");
+  });
+
+  it("keeps the loading placeholder free of studio welcome copy", () => {
+    const html = renderToStaticMarkup(
+      <DisplayPlayer slug="front-window" orientation="landscape" initial={null} loadedBuildId="dev" />,
+    );
+    expect(html).toContain("data-idle-layout=\"landscape\"");
+    expect(html).not.toContain("The studio");
+    expect(html).not.toContain("Welcome");
+    expect(html).not.toContain("Studio info");
+    expect(html).not.toContain("Wi-Fi");
   });
 
   it("uses the high-contrast theme on every landscape mode without touching the light theme", () => {
@@ -260,21 +281,34 @@ describe("landscape display rendering", () => {
     expect(lightIdle).toContain("src=\"/logo.png\"");
     expect(lightIdle).not.toContain("src=\"/logo-on-dark.png\"");
 
-    for (const mode of ["film_stats", "film_menu", "film_departures", "studio_welcome", "custom_message"] as const) {
+    for (const mode of ["film_stats", "film_menu", "film_departures", "custom_message"] as const) {
       const data = mode === "custom_message"
         ? { message: "Scans are ready" }
-        : mode === "studio_welcome"
-          ? { firstName: "Avery Sample", sessionType: "1 Hour Session", start: "2:00 PM" }
-          : mode === "film_departures"
-            ? { departures: board(2) }
-            : mode === "film_menu"
-              ? { menu: { title: "Menu", subtitle: "", banner: [], sections: [{ title: "35mm", items: [{ name: "Gold", price: "$12" }] }], notes: [] } }
-              : { rollsProcessing: 4 };
+        : mode === "film_departures"
+          ? { departures: board(2) }
+          : mode === "film_menu"
+            ? { menu: { title: "Menu", subtitle: "", banner: [], sections: [{ title: "35mm", items: [{ name: "Gold", price: "$12" }] }], notes: [] } }
+            : { rollsProcessing: 4 };
       const html = renderToStaticMarkup(
         <DisplayPlayer slug="front-window" orientation="landscape" initial={payload(mode, data, "yours-dark")} loadedBuildId="dev" preview />,
       );
       expect(html).toContain("data-display-theme=\"yours-dark\"");
       expect(html).toContain("bg-[#0a0a0a]");
     }
+  });
+
+  it("hides studio booking and info-line controls on the front window card", () => {
+    const page = readFileSync("app/displays/page.tsx", "utf8");
+    expect(page).toContain("display.slug === FRONT_WINDOW_SLUG ? null : (");
+    expect(page).toContain("Show studio bookings");
+    expect(page).toContain("<StudioLinesEditor");
+    const bookings = page.indexOf("Show studio bookings");
+    const hideBookings = page.lastIndexOf("display.slug === FRONT_WINDOW_SLUG ? null : (", bookings);
+    expect(hideBookings).toBeGreaterThan(-1);
+    expect(hideBookings).toBeLessThan(bookings);
+    const info = page.indexOf("<StudioLinesEditor");
+    const hideInfo = page.lastIndexOf("display.slug === FRONT_WINDOW_SLUG ? null : (", info);
+    expect(hideInfo).toBeGreaterThan(-1);
+    expect(hideInfo).toBeLessThan(info);
   });
 });

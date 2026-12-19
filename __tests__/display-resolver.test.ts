@@ -7,13 +7,20 @@ import {
   displayOnlineWindowMs,
   isDisplayOnline,
   publicPayloadForDisplay,
+  payloadForDisplaySlug,
   resolveDisplayState,
   sanitizeCustomMessage,
   toPublicDisplayPayload,
   type DisplayResolveInput,
 } from "../lib/display";
 import { toAdminDisplay } from "../lib/display-admin";
-import { DEFAULT_STUDIO_CHECKOUT_LINES, DEFAULT_STUDIO_INFO_LINES } from "../lib/studio-info";
+import {
+  DEFAULT_STUDIO_CHECKOUT_LINES,
+  DEFAULT_STUDIO_INFO_LINES,
+  studioCheckoutLinesForDisplay,
+  studioInfoLinesForDisplay,
+} from "../lib/studio-info";
+import { displayShowsStudioBookings } from "../lib/display-screen";
 
 const display = {
   mode: "idle",
@@ -468,5 +475,69 @@ describe("isDisplayOnline", () => {
       override_payload: null,
     }, now);
     expect(recent.online).toBe(true);
+  });
+});
+
+describe("front window studio gate", () => {
+  const front = {
+    ...display,
+    slug: "front-window",
+    mode: "film_stats",
+    show_studio_bookings: true,
+    studio_info_lines: null,
+  };
+
+  it("never selects a studio mode or default info lines for the front window", () => {
+    const result = resolveDisplayState({
+      display: front,
+      studio: { welcome: session, active: session, upcoming: session },
+      film: { rollsProcessing: 8 },
+    });
+    expect(result.mode).toBe("film_stats");
+    expect(result.data).toEqual({ rollsProcessing: 8 });
+    expect(result.data).not.toHaveProperty("infoLines");
+    expect(JSON.stringify(result)).not.toMatch(/Jessica|Wi-Fi|password/);
+    expect(displayShowsStudioBookings(front)).toBe(false);
+    expect(studioInfoLinesForDisplay("front-window", null)).toEqual([]);
+    expect(studioCheckoutLinesForDisplay("front-window", null)).toEqual([]);
+    expect(studioInfoLinesForDisplay("studio-vertical", null)).toEqual([...DEFAULT_STUDIO_INFO_LINES]);
+  });
+
+  it("falls a stored studio mode on the front window back to film stats", () => {
+    const result = resolveDisplayState({
+      display: { ...front, mode: "studio_welcome" },
+      film: { rollsProcessing: 3 },
+    });
+    expect(result.mode).toBe("film_stats");
+    expect(result.data).toEqual({ rollsProcessing: 3 });
+  });
+
+  it("discards a cached studio payload on the front window and leaves the studio screen alone", () => {
+    const cached = {
+      mode: "studio_active",
+      theme: "crt-green",
+      refreshSeconds: 30,
+      buildId: "dev",
+      data: {
+        firstName: "Avery",
+        sessionType: "1 Hour Session",
+        start: "2:00 PM",
+        end: "3:00 PM",
+        infoLines: ["Wi-Fi: ExampleNet, password example123"],
+      },
+    };
+    expect(payloadForDisplaySlug("front-window", cached)).toMatchObject({
+      mode: "film_stats",
+      data: {},
+    });
+    expect(JSON.stringify(payloadForDisplaySlug("front-window", cached))).not.toMatch(/Avery|example123|infoLines/);
+    expect(payloadForDisplaySlug("studio-vertical", cached)).toEqual(cached);
+
+    const studio = resolveDisplayState({
+      display: { ...display, slug: "studio-vertical", mode: "film_stats" },
+      studio: { welcome: session },
+    });
+    expect(studio.mode).toBe("studio_welcome");
+    expect(studio.data.infoLines).toEqual([...DEFAULT_STUDIO_INFO_LINES]);
   });
 });

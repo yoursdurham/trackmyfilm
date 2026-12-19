@@ -27,12 +27,13 @@ import {
   displayUsesAirportTheme,
   displayUsesCrtTheme,
   isDisplayPayload,
+  payloadForDisplaySlug,
   toPublicDisplayPayload,
   type DisplayOrientation,
   type DisplayPayload,
 } from "@/lib/display";
 import { FRIENDSGIVING_MODE, isFriendsgivingSlug } from "@/lib/friendsgiving-display";
-import { nextRetailBoundary, resolveOpenSignMode, shouldShowOpenSign } from "@/lib/shop-hours";
+import { FRONT_WINDOW_SLUG, nextRetailBoundary, resolveOpenSignMode, shouldShowOpenSign } from "@/lib/shop-hours";
 import AirportBoard from "@/components/display/AirportBoard";
 import CrtGreenScreen from "@/components/display/CrtGreenScreen";
 import FriendsgivingScreen from "@/components/display/FriendsgivingScreen";
@@ -48,6 +49,19 @@ const IDLE: DisplayPayload = {
   buildId: "dev",
   data: {},
 };
+
+const FRONT_WINDOW_IDLE: DisplayPayload = {
+  mode: "idle",
+  theme: "yours-clean",
+  refreshSeconds: 30,
+  buildId: "dev",
+  data: {},
+};
+
+function payloadForScreen(slug: string, payload: DisplayPayload | null): DisplayPayload | null {
+  if (!payload) return null;
+  return payloadForDisplaySlug(slug, payload);
+}
 
 function lastReloadAt(): number | null {
   try {
@@ -109,9 +123,9 @@ export default function DisplayPlayer({
   preview?: boolean;
   orientation?: DisplayOrientation;
 }) {
-  const [fetched, setFetched] = useState<DisplayPayload | null>(initial);
+  const [fetched, setFetched] = useState<DisplayPayload | null>(() => payloadForScreen(slug, initial));
   const stored = useSyncExternalStore(subscribeDisplayCache, () => cachedDisplaySnapshot(slug), () => null);
-  const payload = fetched ?? (preview ? null : stored?.payload ?? null);
+  const payload = payloadForScreen(slug, fetched ?? (preview ? null : stored?.payload ?? null));
   const [missing, setMissing] = useState(false);
   const payloadRef = useRef(payload);
   const initialRef = useRef(initial);
@@ -130,7 +144,7 @@ export default function DisplayPlayer({
 
     const storage = browserStorage();
     const cached = !preview && storage ? readDisplayCache(storage, slug) : null;
-    if (cached) payloadRef.current = cached.payload;
+    if (cached) payloadRef.current = payloadForDisplaySlug(slug, cached.payload);
     let pollMs = clampRefreshSeconds(
       cached?.payload.refreshSeconds ?? initialRef.current?.refreshSeconds,
     ) * 1000;
@@ -195,13 +209,14 @@ export default function DisplayPlayer({
     }
 
     function showPayload(next: DisplayPayload, fetchedAt: number) {
-      payloadRef.current = next;
+      const safe = payloadForDisplaySlug(slug, next);
+      payloadRef.current = safe;
       contentFetchedAt = fetchedAt;
-      rememberContent(next, fetchedAt);
-      setFetched(next);
+      rememberContent(safe, fetchedAt);
+      setFetched(safe);
       setMissing(false);
-      persist(next, fetchedAt);
-      pollMs = clampRefreshSeconds(next.refreshSeconds) * 1000;
+      persist(safe, fetchedAt);
+      pollMs = clampRefreshSeconds(safe.refreshSeconds) * 1000;
     }
 
     async function pull(plan: DisplaySyncPlan, source: "schedule" | "config"): Promise<"ok" | "failed" | "stale"> {
@@ -235,7 +250,7 @@ export default function DisplayPlayer({
             if (!cancelled && id === requestId) noteContentFailure();
             return id === requestId ? "failed" : "stale";
           }
-          const next = toPublicDisplayPayload(body);
+          const next = payloadForDisplaySlug(slug, toPublicDisplayPayload(body));
           const fetchedAt = Date.now();
           if (plan.checkReload && displayNeedsReload({
             loadedBuildId,
@@ -357,7 +372,7 @@ export default function DisplayPlayer({
           config,
           now: new Date(),
           current: currentPayload && contentFetchedAt !== null
-            ? { payload: currentPayload, fetchedAt: contentFetchedAt }
+            ? { payload: payloadForDisplaySlug(slug, currentPayload), fetchedAt: contentFetchedAt }
             : null,
           previousConfig,
           modes: modes ?? {},
@@ -438,7 +453,10 @@ export default function DisplayPlayer({
       }
     }
 
-    const bootMode = cached?.payload.mode ?? (preview ? initialRef.current?.mode ?? null : null);
+    const bootPayload = cached?.payload
+      ? payloadForDisplaySlug(slug, cached.payload)
+      : (preview ? payloadForScreen(slug, initialRef.current) : null);
+    const bootMode = bootPayload?.mode ?? null;
     const bootFetchedAt = cached?.fetchedAt ?? (preview && initialRef.current ? Date.now() : null);
     arm(bootMode, bootFetchedAt, forceRefreshRequested());
     void configLoop();
@@ -453,7 +471,7 @@ export default function DisplayPlayer({
     };
   }, [slug, preview, loadedBuildId]);
 
-  const screen = payload ?? IDLE;
+  const screen = payload ?? (slug === FRONT_WINDOW_SLUG ? FRONT_WINDOW_IDLE : IDLE);
   const notice = missing && !payload ? "This screen is not set up yet." : null;
   const [shopNow, setShopNow] = useState(() => new Date());
   const openSignUntilRef = useRef<string | undefined>(screen.openSignUntil);

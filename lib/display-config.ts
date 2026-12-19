@@ -1,5 +1,6 @@
 import {
   clampRefreshSeconds,
+  isStudioDisplayMode,
   publicPayloadForDisplay,
   sanitizeCustomMessage,
   sanitizeOpenSignStats,
@@ -19,7 +20,7 @@ import {
   resolveOpenSignMode,
   type OpenSignMode,
 } from "@/lib/shop-hours";
-import { studioCheckoutLinesFromRow, studioInfoLinesFromRow } from "@/lib/studio-info";
+import { studioCheckoutLinesForDisplay, studioInfoLinesForDisplay } from "@/lib/studio-info";
 
 /**
  * The display row, and nothing else, plus the film-menu timestamp.
@@ -160,12 +161,12 @@ export function toDisplayConfig(
     isEnabled: row.is_enabled !== false,
     overrideMode: overrideMode === "custom_message" && !overrideMessage ? null : overrideMode,
     overrideMessage,
-    showStudioBookings: row.show_studio_bookings !== false,
+    showStudioBookings: front ? false : row.show_studio_bookings !== false,
     openSignMode: front ? storedMode : "off",
     openSignUntil: front ? untilIso(row.open_sign_until) : null,
     showOpenSign: front && (storedMode !== "off"),
-    studioInfoLines: studioInfoLinesFromRow(row.studio_info_lines),
-    studioCheckoutLines: studioCheckoutLinesFromRow(row.studio_checkout_lines),
+    studioInfoLines: studioInfoLinesForDisplay(row.slug, row.studio_info_lines),
+    studioCheckoutLines: studioCheckoutLinesForDisplay(row.slug, row.studio_checkout_lines),
     refreshSeconds: clampRefreshSeconds(row.refresh_seconds),
     buildId,
     menuRevision: menuRevision.trim(),
@@ -260,7 +261,7 @@ function commandedMode(slug: string, config: DisplayConfig): string | null {
   const override = config.overrideMode?.trim() || "";
   if (override === "custom_message") return config.overrideMessage ? "custom_message" : "idle";
   if (override) return override;
-  if (config.showStudioBookings) return null;
+  if (slug !== FRONT_WINDOW_SLUG && config.showStudioBookings) return null;
   const mode = config.mode.trim() || "idle";
   return mode === "custom_message" ? "idle" : mode;
 }
@@ -350,6 +351,7 @@ function chromeMatches(current: DisplayPayload, patched: DisplayPayload): boolea
 }
 
 function payloadMatchesConfig(payload: DisplayPayload, config: DisplayConfig, slug: string, now: Date): boolean {
+  if (slug === FRONT_WINDOW_SLUG && isStudioDisplayMode(payload.mode)) return false;
   if (!config.isEnabled) return payload.mode === "idle";
   if (friendsgivingSelected(slug, config)) {
     return payload.mode === FRIENDSGIVING_MODE
@@ -362,7 +364,7 @@ function payloadMatchesConfig(payload: DisplayPayload, config: DisplayConfig, sl
   if (override) {
     return payload.mode === override && chromeMatches(payload, withChrome(payload, config, slug, now));
   }
-  if (config.showStudioBookings && STUDIO_MODES.has(payload.mode)) {
+  if (slug !== FRONT_WINDOW_SLUG && config.showStudioBookings && STUDIO_MODES.has(payload.mode)) {
     return chromeMatches(payload, withChrome(payload, config, slug, now));
   }
   if (payload.mode !== (config.mode.trim() || "idle")) return false;
@@ -432,6 +434,9 @@ export function reconcileDisplayConfig(input: ReconcileDisplayInput): ReconcileD
     || displayConfigContentKey(input.previousConfig) !== displayConfigContentKey(input.config);
 
   if (!identityChanged && input.current) {
+    if (input.slug === FRONT_WINDOW_SLUG && isStudioDisplayMode(input.current.payload.mode)) {
+      return keep(input, true);
+    }
     const patched = withChrome(input.current.payload, input.config, input.slug, input.now);
     const previous = input.previousConfig;
     const priceChange = previous !== null

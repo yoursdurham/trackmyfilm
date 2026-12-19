@@ -121,6 +121,32 @@ describe("GET /api/displays/:slug/config", () => {
     expect(body.openSignUntil).toBeNull();
   });
 
+  it("does not look up the studio calendar for the front window even if bookings are on", async () => {
+    mockGetDisplayBySlug.mockResolvedValue({
+      ...row,
+      mode: "film_stats",
+      show_studio_bookings: true,
+      studio_info_lines: null,
+    });
+    mockAgenda.mockResolvedValue({
+      bookings: [],
+      input: {
+        welcome: {
+          firstName: "Faith",
+          sessionType: "1 Hour Session",
+          start: "2:00 PM",
+          end: "3:00 PM",
+        },
+      },
+      status: { configured: true, connected: true, bookingsLeftToday: 1, nextBookingStart: "2:00 PM" },
+    });
+    const body = await (await get()).json();
+    expect(body.showStudioBookings).toBe(false);
+    expect(body).not.toHaveProperty("studioInfoLines");
+    expect(JSON.stringify(body)).not.toMatch(/Faith|Wi-Fi|password/);
+    expect(mockAgenda).not.toHaveBeenCalled();
+  });
+
   it("leaves studio lines off a front-window film stats screen", async () => {
     mockGetDisplayBySlug.mockResolvedValue({
       ...row,

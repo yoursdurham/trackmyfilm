@@ -5,6 +5,7 @@ import { getCachedFilmMetrics } from "@/lib/film-metrics-cache";
 import { getCachedAllTimeMilesSaved } from "@/lib/miles-saved-data";
 import {
   clampRefreshSeconds,
+  isStudioDisplayMode,
   publicPayloadForDisplay,
   type DisplayPayload,
   type DisplayResolveInput,
@@ -71,7 +72,9 @@ function winningMode(display: DisplayResolveInput["display"]): string {
 }
 
 export function displayNeedsFilmMetrics(display: DisplayResolveInput["display"]): boolean {
-  return FILM_MODES.has(winningMode(display));
+  const mode = winningMode(display);
+  if (display.slug === FRONT_WINDOW_SLUG && isStudioDisplayMode(mode)) return true;
+  return FILM_MODES.has(mode);
 }
 
 /**
@@ -103,6 +106,7 @@ export function displayNeedsFilmDepartures(display: DisplayResolveInput["display
 
 /** Bookings can cover the default mode. A manual override already wins, so skip the fetch. */
 export function displayShowsStudioBookings(display: DisplayResolveInput["display"]): boolean {
+  if (display.slug === FRONT_WINDOW_SLUG) return false;
   if (display.is_enabled === false) return false;
   if (friendsgivingSelected(display)) return false;
   if (display.show_studio_bookings === false) return false;

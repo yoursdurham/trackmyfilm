@@ -225,7 +225,9 @@ export default function DisplaysPage() {
                             ? display.slug === FRONT_WINDOW_SLUG
                               ? "Fills the front window until you pick another mode. The Open sign, bookings, and a custom message stay off this screen."
                               : "Fills this screen until you pick another mode. Bookings, the airport board, and a custom message stay off."
-                            : "Used when nothing is booked and the custom message is cleared."}
+                            : display.slug === FRONT_WINDOW_SLUG
+                              ? "Used when the custom message is cleared. Studio bookings stay on the studio screen."
+                              : "Used when nothing is booked and the custom message is cleared."}
                         </span>
                       </label>
 
@@ -257,23 +259,25 @@ export default function DisplaysPage() {
                         />
                       ) : null}
 
-                      <label className="mt-4 flex items-start gap-2 text-sm text-slate-600">
-                        <input
-                          type="checkbox"
-                          aria-label={`Show studio bookings for ${display.name}`}
-                          className="mt-0.5 h-4 w-4 accent-amber-600"
-                          checked={display.showStudioBookings}
-                          onChange={(event) => {
-                            save.mutate({ slug: display.slug, body: { showStudioBookings: event.target.checked } });
-                          }}
-                        />
-                        <span>
-                          Show studio bookings
-                          <span className="mt-0.5 block text-xs text-slate-400">
-                            Up next, welcome, and the session, from the studio calendar.
+                      {display.slug === FRONT_WINDOW_SLUG ? null : (
+                        <label className="mt-4 flex items-start gap-2 text-sm text-slate-600">
+                          <input
+                            type="checkbox"
+                            aria-label={`Show studio bookings for ${display.name}`}
+                            className="mt-0.5 h-4 w-4 accent-amber-600"
+                            checked={display.showStudioBookings}
+                            onChange={(event) => {
+                              save.mutate({ slug: display.slug, body: { showStudioBookings: event.target.checked } });
+                            }}
+                          />
+                          <span>
+                            Show studio bookings
+                            <span className="mt-0.5 block text-xs text-slate-400">
+                              Up next, welcome, and the session, from the studio calendar.
+                            </span>
                           </span>
-                        </span>
-                      </label>
+                        </label>
+                      )}
                     </div>
 
                     <div>
@@ -313,26 +317,28 @@ export default function DisplaysPage() {
                     </div>
                   </div>
 
-                  <div className="mt-5 grid gap-3 border-t border-stone-100 pt-5">
-                    <StudioLinesEditor
-                      title="Studio info"
-                      hint="Shown under the welcome and during the session. Leave door codes and parking directions off this list."
-                      lines={display.studioInfoLines}
-                      saving={save.isPending}
-                      onSave={(studioInfoLines) => {
-                        save.mutate({ slug: display.slug, body: { studioInfoLines } });
-                      }}
-                    />
-                    <StudioLinesEditor
-                      title="Checkout"
-                      hint="Shown when the session is ending."
-                      lines={display.studioCheckoutLines}
-                      saving={save.isPending}
-                      onSave={(studioCheckoutLines) => {
-                        save.mutate({ slug: display.slug, body: { studioCheckoutLines } });
-                      }}
-                    />
-                  </div>
+                  {display.slug === FRONT_WINDOW_SLUG ? null : (
+                    <div className="mt-5 grid gap-3 border-t border-stone-100 pt-5">
+                      <StudioLinesEditor
+                        title="Studio info"
+                        hint="Shown under the welcome and during the session. Leave door codes and parking directions off this list."
+                        lines={display.studioInfoLines}
+                        saving={save.isPending}
+                        onSave={(studioInfoLines) => {
+                          save.mutate({ slug: display.slug, body: { studioInfoLines } });
+                        }}
+                      />
+                      <StudioLinesEditor
+                        title="Checkout"
+                        hint="Shown when the session is ending."
+                        lines={display.studioCheckoutLines}
+                        saving={save.isPending}
+                        onSave={(studioCheckoutLines) => {
+                          save.mutate({ slug: display.slug, body: { studioCheckoutLines } });
+                        }}
+                      />
+                    </div>
+                  )}
 
                   {display.slug === menuHost ? <FilmMenuEditor /> : null}
 

@@ -1,9 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { YOURS_DARK_THEME, type DisplayPayload } from "@/lib/display";
+import { FRONT_WINDOW_STUDIO_FALLBACK_MODE, isStudioDisplayMode, YOURS_DARK_THEME, type DisplayPayload } from "@/lib/display";
 import {
-  formatDepartureName,
   sanitizeFilmDepartures,
   type ArrivalRow,
   type DepartureRow,
@@ -66,17 +65,6 @@ function usePage(count: number) {
   return { pageCount, page: pageCount <= 1 ? 0 : page % pageCount };
 }
 
-function textOf(data: Record<string, unknown>, key: string) {
-  const value = data[key];
-  return typeof value === "string" ? value : "";
-}
-
-function linesOf(data: Record<string, unknown>, key: string) {
-  const value = data[key];
-  if (!Array.isArray(value)) return [];
-  return value.filter((line): line is string => typeof line === "string" && line.trim().length > 0);
-}
-
 function countLabel(value: unknown): string {
   if (typeof value === "number" && Number.isFinite(value)) return String(Math.round(value));
   return "—";
@@ -91,11 +79,6 @@ function daysLabel(value: unknown): string {
 
 function peopleLabel(count: number, singular: string, plural: string) {
   return `${count} ${count === 1 ? singular : plural}`;
-}
-
-function windowName(value: string) {
-  const formatted = formatDepartureName(value);
-  return formatted || value.trim();
 }
 
 function Chrome({
@@ -450,53 +433,6 @@ function MenuBody({ menu }: { menu: FilmMenu }) {
   );
 }
 
-function StudioBody({ mode, data }: { mode: string; data: Record<string, unknown> }) {
-  const firstName = windowName(textOf(data, "firstName"));
-  const sessionType = textOf(data, "sessionType");
-  const start = textOf(data, "start");
-  const end = textOf(data, "end");
-  const welcome = mode === "studio_welcome";
-  const upcoming = mode === "studio_upcoming";
-  const ending = mode === "studio_ending_soon";
-  const info = welcome || mode === "studio_active" ? linesOf(data, "infoLines") : [];
-  const checkout = ending ? linesOf(data, "checkoutLines") : [];
-  const notes = info.length > 0 ? info : checkout;
-  const kicker = upcoming ? "Up next" : welcome ? "Welcome" : ending ? "Ending soon" : "In session";
-  const time = upcoming || welcome ? start : end ? `Until ${end}` : "";
-  const noteTitle = checkout.length > 0 && info.length === 0 ? "Before you go" : "Studio info";
-
-  return (
-    <div data-studio-layout="landscape" className={`grid min-h-0 flex-1 items-center ${notes.length > 0 ? "grid-cols-2 gap-[3vw]" : ""}`}>
-      <div className={notes.length > 0 ? "min-w-0" : "text-center"}>
-        <p className="text-[clamp(1rem,2.4vh,2rem)] font-bold tracking-[0.22em] uppercase">{kicker}</p>
-        {firstName ? (
-          <h1 className="mt-[1vh] text-[clamp(3.5rem,12vh,10rem)] leading-none font-bold tracking-[0.04em] break-words">
-            {firstName}
-          </h1>
-        ) : null}
-        {sessionType ? (
-          <p className="mt-[1.5vh] text-[clamp(1.3rem,3.2vh,2.8rem)] leading-snug">{sessionType}</p>
-        ) : null}
-        {time ? (
-          <p className="mt-[1vh] text-[clamp(2rem,5vh,4.5rem)] leading-none font-bold tabular-nums">{time}</p>
-        ) : null}
-      </div>
-      {notes.length > 0 ? (
-        <section aria-label={noteTitle} data-studio-info={info.length > 0 ? "" : undefined} data-studio-checkout={checkout.length > 0 && info.length === 0 ? "" : undefined}>
-          <h2 className="text-[clamp(1rem,2.2vh,1.8rem)] font-bold tracking-[0.18em] uppercase">{noteTitle}</h2>
-          <ul className="mt-[1.5vh] space-y-[1.4vh]">
-            {notes.map((line, index) => (
-              <li key={`${index}-${line}`} className="text-[clamp(1.2rem,3vh,2.6rem)] leading-snug font-bold">
-                {line}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-    </div>
-  );
-}
-
 function IdleBody({ notice, message }: { notice: string | null; message: string | null }) {
   const dark = useDark();
   return (
@@ -508,12 +444,7 @@ function IdleBody({ notice, message }: { notice: string | null; message: string 
           {message}
         </p>
       ) : (
-        <>
-          <p className="text-[clamp(1.1rem,2.6vh,2.2rem)] font-bold tracking-[0.28em] uppercase">The studio</p>
-          <h1 className="mt-[1vh] text-[clamp(4rem,14vh,12rem)] leading-none font-bold tracking-[0.04em]">Welcome</h1>
-          <p className={`mt-[2vh] text-[clamp(1.4rem,3.4vh,3rem)] ${dark ? "font-extrabold" : ""}`}>Make yourself at home.</p>
-          <p className="mt-[3vh] text-[clamp(1rem,2.4vh,2rem)] font-bold tracking-[0.22em] uppercase">35mm · 120 · 110</p>
-        </>
+        <p className="text-[clamp(1rem,2.4vh,2rem)] font-bold tracking-[0.22em] uppercase">35mm · 120 · 110</p>
       )}
     </div>
   );
@@ -533,12 +464,11 @@ export default function LandscapeScreen({
     ? sanitizeFilmDepartures(payload.data.departures)
     : null;
   const menu = !notice && payload.mode === "film_menu" ? sanitizeFilmMenu(payload.data.menu) : null;
-  const stats = !notice && (payload.mode === "film_stats" || payload.mode === "film_status");
-  const studio = !notice && (
-    payload.mode === "studio_upcoming"
-    || payload.mode === "studio_welcome"
-    || payload.mode === "studio_active"
-    || payload.mode === "studio_ending_soon"
+  const studioFallback = !notice && isStudioDisplayMode(payload.mode);
+  const stats = !notice && (
+    payload.mode === "film_stats"
+    || payload.mode === "film_status"
+    || studioFallback
   );
   const mode = notice
     ? "idle"
@@ -547,20 +477,17 @@ export default function LandscapeScreen({
       : menu
         ? "film_menu"
         : stats
-          ? payload.mode
-          : studio
-            ? payload.mode
-            : message
-              ? "custom_message"
-              : "idle";
+          ? (studioFallback ? FRONT_WINDOW_STUDIO_FALLBACK_MODE : payload.mode)
+          : message
+            ? "custom_message"
+            : "idle";
 
   let body: ReactNode;
   if (departures) body = <DeparturesBody board={departures} />;
   else if (menu) body = <MenuBody menu={menu} />;
   else if (payload.mode === "film_menu") {
     body = <IdleBody notice={notice || "The film menu will be back in a moment."} message={null} />;
-  } else if (stats) body = <StatsBody data={payload.data} />;
-  else if (studio) body = <StudioBody mode={payload.mode} data={payload.data} />;
+  } else if (stats) body = <StatsBody data={studioFallback ? {} : payload.data} />;
   else body = <IdleBody notice={notice ?? null} message={message} />;
 
   const dark = payload.theme === YOURS_DARK_THEME;
