@@ -5,9 +5,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BarChart3, DollarSign, Images, LogOut, Mail, Monitor, Plus, Search, Ticket, Users } from "lucide-react";
+import { BarChart3, DollarSign, ExternalLink, Images, LogOut, Mail, Monitor, Plus, Printer, Search, Ticket, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import NewDropoffForm from "@/components/NewDropoffForm";
+import { PRINT_SALES_ADMIN_URL } from "@/lib/print-sales";
 import type { Customer, IncomingSquarespaceDraft } from "@/lib/types";
 
 const NEW_DROPOFF_EVENT = "tmf:new-dropoff";
@@ -27,6 +28,7 @@ const navItems = [
   { href: "/numbers", label: "Numbers", icon: DollarSign },
   { href: "/customers", label: "Customers", icon: Users },
   { href: "/subscribers", label: "Subscribers", icon: Ticket },
+  { href: PRINT_SALES_ADMIN_URL, label: "Print Sales", icon: Printer, external: true },
   { href: "/displays", label: "Displays", icon: Monitor },
   { href: "/dashboard/photos", label: "Photos", icon: Images },
   { href: "/marketing", label: "Marketing", icon: Mail },
@@ -93,22 +95,42 @@ export default function InternalHeader({
             <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
               {navItems.map((item) => {
                 const Icon = item.icon;
-                const isActive = item.href === "/dashboard"
+                const isExternal = "external" in item && item.external;
+                const isActive = !isExternal && (item.href === "/dashboard"
                   ? pathname === "/dashboard"
-                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`));
+                const button = (
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className={`border-slate-200 sm:w-auto sm:px-3 ${
+                      isActive ? "bg-amber-50 text-amber-700" : ""
+                    }`}
+                    title={isExternal ? `${item.label} (opens in a new tab)` : item.label}
+                  >
+                    <Icon className="h-4 w-4" />
+                    <span className="ml-2 hidden sm:inline">{item.label}</span>
+                    {isExternal ? (
+                      <ExternalLink className="ml-1 hidden size-3 opacity-70 sm:inline-block" aria-hidden="true" />
+                    ) : null}
+                  </Button>
+                );
+                if (isExternal) {
+                  return (
+                    <a
+                      key={item.href}
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${item.label}, opens in a new tab`}
+                    >
+                      {button}
+                    </a>
+                  );
+                }
                 return (
                   <Link key={item.href} href={item.href}>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className={`border-slate-200 sm:w-auto sm:px-3 ${
-                        isActive ? "bg-amber-50 text-amber-700" : ""
-                      }`}
-                      title={item.label}
-                    >
-                      <Icon className="h-4 w-4" />
-                      <span className="ml-2 hidden sm:inline">{item.label}</span>
-                    </Button>
+                    {button}
                   </Link>
                 );
               })}
