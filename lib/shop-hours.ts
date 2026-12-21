@@ -4,6 +4,7 @@
  * Times are America/New_York. The end minute is when the shop is closed.
  */
 import { FRIENDSGIVING_MODE } from "@/lib/friendsgiving-display";
+import { holidayWindowGraphic } from "@/lib/holiday-window-display";
 
 export const SHOP_TIME_ZONE = "America/New_York";
 export const FRONT_WINDOW_SLUG = "front-window";
@@ -237,7 +238,8 @@ export function openSignForceUntil(until: string | null | undefined, now: Date):
  * Only the front window. Auto follows retail hours. On shows the sign
  * regardless of hours. Off hides it. A custom message still wins.
  * Friendsgiving fills the window, so the sign stays off until that mode
- * is cleared. Every other slug ignores the control.
+ * is cleared. Holiday graphics also fill the window on their own clock.
+ * Every other slug ignores the control.
  */
 export function shouldShowOpenSign(input: {
   slug: string;
@@ -247,6 +249,7 @@ export function shouldShowOpenSign(input: {
 }): boolean {
   if (input.slug !== FRONT_WINDOW_SLUG) return false;
   if (input.mode === FRIENDSGIVING_MODE) return false;
+  if (holidayWindowGraphic(input.slug, input.now)) return false;
   if (input.mode === "custom_message") return false;
   if (input.setting === "on") return true;
   if (input.setting === "off") return false;

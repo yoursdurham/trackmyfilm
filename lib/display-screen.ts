@@ -15,6 +15,7 @@ import type { FilmDepartures } from "@/lib/film-departures";
 import type { FilmMenu } from "@/lib/film-menu";
 import { shopClock, type FilmMetrics } from "@/lib/film-metrics";
 import { FRIENDSGIVING_MODE, isFriendsgivingSlug } from "@/lib/friendsgiving-display";
+import { holidayWindowGraphic } from "@/lib/holiday-window-display";
 import { FRONT_WINDOW_SLUG, resolveOpenSignMode } from "@/lib/shop-hours";
 import type { StudioBooking } from "@/lib/studio-calendar";
 import { getCachedStudioAgenda } from "@/lib/studio-calendar-cache";
@@ -82,6 +83,7 @@ export function displayNeedsOpenSignStats(display: DisplayResolveInput["display"
   if (display.slug !== FRONT_WINDOW_SLUG) return false;
   if (display.is_enabled === false) return false;
   if (friendsgivingSelected(display)) return false;
+  if (holidayWindowGraphic(display.slug, now)) return false;
   if (winningMode(display) === "custom_message") return false;
   const setting = resolveOpenSignMode({
     slug: display.slug,

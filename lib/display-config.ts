@@ -12,6 +12,7 @@ import {
 } from "@/lib/display";
 import { displayContentFresh } from "@/lib/display-schedule";
 import { FRIENDSGIVING_MODE, isFriendsgivingSlug } from "@/lib/friendsgiving-display";
+import { holidayWindowGraphic } from "@/lib/holiday-window-display";
 import {
   FRONT_WINDOW_SLUG,
   isOpenSignMode,
@@ -375,6 +376,7 @@ function statsStale(input: ReconcileDisplayInput, mode: string | undefined): boo
   if (!input.config.isEnabled) return false;
   if (mode === "custom_message" || mode === "film_stats" || mode === FRIENDSGIVING_MODE) return false;
   if (friendsgivingSelected(input.slug, input.config)) return false;
+  if (holidayWindowGraphic(input.slug, input.now)) return false;
   const setting = resolveOpenSignMode({
     slug: input.slug,
     openSignMode: input.config.openSignMode,

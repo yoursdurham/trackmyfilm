@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import DisplayPlayer from "../components/display/DisplayPlayer";
 import FilmDeparturesBoard from "../components/display/FilmDeparturesBoard";
@@ -91,6 +91,15 @@ describe("display preview frames", () => {
 describe("landscape display rendering", () => {
   const nine = board(9);
   const departures = payload("film_departures", { departures: nine }, "airport");
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-28T16:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   it("stacks the studio airport board and keeps its dead zone", () => {
     expect(departuresLayout("portrait")).toBe("stacked");
