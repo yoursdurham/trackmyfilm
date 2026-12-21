@@ -32,10 +32,12 @@ import {
   type DisplayPayload,
 } from "@/lib/display";
 import { FRIENDSGIVING_MODE, isFriendsgivingSlug } from "@/lib/friendsgiving-display";
+import { holidayWindowGraphic, nextHolidayWindowBoundary } from "@/lib/holiday-window-display";
 import { nextRetailBoundary, resolveOpenSignMode, shouldShowOpenSign } from "@/lib/shop-hours";
 import AirportBoard from "@/components/display/AirportBoard";
 import CrtGreenScreen from "@/components/display/CrtGreenScreen";
 import FriendsgivingScreen from "@/components/display/FriendsgivingScreen";
+import HolidayWindowScreen from "@/components/display/HolidayWindowScreen";
 import LandscapeScreen from "@/components/display/LandscapeScreen";
 import OpenSignBoundary from "@/components/display/OpenSignBoundary";
 import OpenSignScreen from "@/components/display/OpenSignScreen";
@@ -468,6 +470,8 @@ export default function DisplayPlayer({
         const now = new Date();
         setShopNow(now);
         const marks = [nextRetailBoundary(now).getTime()];
+        const holidayBoundary = nextHolidayWindowBoundary(now);
+        if (holidayBoundary) marks.push(holidayBoundary.getTime());
         if (openSignUntilRef.current) {
           const until = new Date(openSignUntilRef.current).getTime();
           if (Number.isFinite(until)) marks.push(until);
@@ -490,7 +494,8 @@ export default function DisplayPlayer({
     legacyEnabled: screen.showOpenSign === true,
     now: shopNow,
   });
-  const coverWithOpenSign = shouldShowOpenSign({
+  const holidayGraphic = holidayWindowGraphic(slug, shopNow);
+  const coverWithOpenSign = !holidayGraphic && shouldShowOpenSign({
     slug,
     setting: openSignSetting,
     mode: screen.mode,
@@ -499,7 +504,9 @@ export default function DisplayPlayer({
   const inset = displaySafeArea(slug, screen.mode).left;
 
   let normal;
-  if (isFriendsgivingSlug(slug) && screen.mode === FRIENDSGIVING_MODE) {
+  if (holidayGraphic) {
+    normal = <HolidayWindowScreen graphic={holidayGraphic} />;
+  } else if (isFriendsgivingSlug(slug) && screen.mode === FRIENDSGIVING_MODE) {
     normal = <FriendsgivingScreen slug={slug} />;
   } else if (orientation === "landscape") {
     normal = <LandscapeScreen payload={screen} notice={notice} />;

@@ -200,12 +200,12 @@ describe("open sign schedule", () => {
       override_mode: null,
       override_payload: null,
     };
-    expect(displayNeedsOpenSignStats(front)).toBe(true);
-    expect(displayNeedsOpenSignStats({ ...front, override_mode: "custom_message" })).toBe(false);
-    expect(displayNeedsOpenSignStats({ ...front, show_open_sign: false })).toBe(false);
+    expect(displayNeedsOpenSignStats(front, WEDNESDAY)).toBe(true);
+    expect(displayNeedsOpenSignStats({ ...front, override_mode: "custom_message" }, WEDNESDAY)).toBe(false);
+    expect(displayNeedsOpenSignStats({ ...front, show_open_sign: false }, WEDNESDAY)).toBe(false);
     expect(displayNeedsOpenSignStats({ ...front, open_sign_mode: "on", show_open_sign: false }, WEDNESDAY)).toBe(true);
     expect(displayNeedsOpenSignStats({ ...front, open_sign_mode: "off" }, THURSDAY_OPEN)).toBe(false);
-    expect(displayNeedsOpenSignStats({ ...front, slug: "studio-vertical" })).toBe(false);
+    expect(displayNeedsOpenSignStats({ ...front, slug: "studio-vertical" }, WEDNESDAY)).toBe(false);
   });
 
   it("puts the staff control only on the front window card", () => {
