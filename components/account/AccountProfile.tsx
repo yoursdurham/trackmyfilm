@@ -1,3 +1,4 @@
+import Link from "next/link";
 import FilmStockPill from "@/components/FilmStockPill";
 import SharePhotosForm from "@/components/photos/SharePhotosForm";
 import WindowFrame from "@/components/WindowFrame";
@@ -142,6 +143,15 @@ export default function AccountProfile({
           Your drop-offs, scans, and the stocks you reach for most.
         </p>
       </header>
+
+      <p>
+        <Link
+          href="/wrapped/2026"
+          className="inline-flex rounded-full border-2 border-neutral-900 bg-[#DDB1B1] px-4 py-2 font-jetbrains text-sm font-bold text-neutral-900 shadow-[3px_3px_0_#1a1a1a]"
+        >
+          See your 2026 in film
+        </Link>
+      </p>
 
       <section aria-label="Your film so far" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Rolls dropped off" value={displayStat(profile.stats.rolls_dropped_off, "—")} testId="stat-rolls" />

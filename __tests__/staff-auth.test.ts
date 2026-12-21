@@ -160,6 +160,9 @@ describe("staff pages", () => {
     expect(isStaffPath("/email/preferences")).toBe(false);
     expect(isStaffPath("/account")).toBe(false);
     expect(isStaffPath("/account/login")).toBe(false);
+    expect(isStaffPath("/wrapped/2026")).toBe(false);
+    expect(isStaffPath("/wrapped/send")).toBe(true);
+    expect(isStaffPath("/wrapped/preview")).toBe(true);
   });
 
   it("sends anonymous visitors on /reports to login and leaves /display open", async () => {

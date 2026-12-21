@@ -28,6 +28,7 @@ Run these in order in: **Supabase Dashboard → SQL Editor → New Query**
 | `035_add_order_date.sql` | Adds nullable `order_date` on `film_orders` for the Squarespace order day. Does not change `dropoff_date` and does not backfill existing rows. | Yes — before Approve & Receive can store the Squarespace order day. Until it runs, the drop-off is still saved and the order date is skipped. Safe to run again. The app does not run this file. |
 | `036_film_subscribers.sql` | Creates `film_subscribers` and `subscriber_perk_uses` for the staff subscription page. RLS is on, forced, and denied for anon and authenticated. Service role only. | Yes — before Subscribers can save anyone. Until it runs, the page asks you to run this file. Safe to run again. The app does not run this file. |
 | `037_subscriber_frequency_and_shipments.sql` | Adds billing `frequency` on `film_subscribers`, plus `subscriber_orders`, `subscriber_shipments`, and `subscriber_shipment_items`. RLS is on, forced, and denied for anon and authenticated. Service role only. A shipment can optionally point at an order; deleting the order keeps the shipment. | Yes — before frequency, orders, or film shipments can be saved. Run it after 036. Safe to run again. The app does not run this file. |
+| `039_wrapped_sends.sql` | Records each live 2026 Wrapped email so a re-run never double-sends. RLS is on, forced, and denied for anon and authenticated. Service role only. | Yes — before the Wrapped send tool can record a live send. Safe to run again. The app does not run this file. |
 
 ## Notes
 

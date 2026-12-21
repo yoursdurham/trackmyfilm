@@ -32,6 +32,7 @@ const navItems = [
   { href: "/displays", label: "Displays", icon: Monitor },
   { href: "/dashboard/photos", label: "Photos", icon: Images },
   { href: "/marketing", label: "Marketing", icon: Mail },
+  { href: "/wrapped/send", label: "Wrapped", icon: Mail },
 ];
 
 export default function InternalHeader({
