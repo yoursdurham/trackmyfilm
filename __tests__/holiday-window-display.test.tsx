@@ -6,6 +6,7 @@ import HolidayWindowScreen from "../components/display/HolidayWindowScreen";
 import { publicPayloadForDisplay, type DisplayPayload } from "../lib/display";
 import { displayNeedsOpenSignStats } from "../lib/display-screen";
 import {
+  HOLIDAY_WINDOW_CLOSED_TODAY_SRC,
   HOLIDAY_WINDOW_END,
   HOLIDAY_WINDOW_HOURS_ONLY_SRC,
   HOLIDAY_WINDOW_OPEN_SRC,
@@ -31,7 +32,12 @@ const DEC_24_0959 = at(12, 24, 9, 59);
 const DEC_24_1000 = at(12, 24, 10, 0);
 const DEC_24_1200 = at(12, 24, 12, 0);
 const DEC_24_1730 = at(12, 24, 17, 30);
+const DEC_25_2359 = at(12, 25, 23, 59);
+const DEC_26_0000 = at(12, 26, 0, 0);
+const DEC_26_1130 = at(12, 26, 11, 30);
 const DEC_26_1200 = at(12, 26, 12, 0);
+const DEC_26_2359 = at(12, 26, 23, 59);
+const DEC_27_0000 = at(12, 27, 0, 0);
 const DEC_30_2359 = at(12, 30, 23, 59);
 const DEC_31_0000 = at(12, 31, 0, 0);
 const DEC_31_1659 = at(12, 31, 16, 59);
@@ -83,10 +89,13 @@ describe("holiday window schedule", () => {
   it("keeps both 1920x1080 stills in public/display", () => {
     expect(existsSync("public/display/holiday-2026-hours-only.png")).toBe(true);
     expect(existsSync("public/display/holiday-2026-open.png")).toBe(true);
+    expect(existsSync("public/display/holiday-2026-closed-today.png")).toBe(true);
     expect(statSync("public/display/holiday-2026-hours-only.png").size).toBeGreaterThan(10_000);
     expect(statSync("public/display/holiday-2026-open.png").size).toBeGreaterThan(10_000);
+    expect(statSync("public/display/holiday-2026-closed-today.png").size).toBeGreaterThan(10_000);
     expect(holidayWindowSrc("hours-only")).toBe(HOLIDAY_WINDOW_HOURS_ONLY_SRC);
     expect(holidayWindowSrc("open")).toBe(HOLIDAY_WINDOW_OPEN_SRC);
+    expect(holidayWindowSrc("closed-today")).toBe(HOLIDAY_WINDOW_CLOSED_TODAY_SRC);
     expect(HOLIDAY_WINDOW_START.toISOString()).toBe("2026-12-21T05:00:00.000Z");
     expect(HOLIDAY_WINDOW_END.toISOString()).toBe("2027-01-01T05:00:00.000Z");
   });
@@ -103,7 +112,12 @@ describe("holiday window schedule", () => {
     expect(holidayWindowGraphic(FRONT_WINDOW_SLUG, DEC_24_1000)).toBe("open");
     expect(holidayWindowGraphic(FRONT_WINDOW_SLUG, DEC_24_1200)).toBe("hours-only");
     expect(holidayWindowGraphic(FRONT_WINDOW_SLUG, DEC_24_1730)).toBe("hours-only");
-    expect(holidayWindowGraphic(FRONT_WINDOW_SLUG, DEC_26_1200)).toBe("hours-only");
+    expect(holidayWindowGraphic(FRONT_WINDOW_SLUG, DEC_25_2359)).toBe("hours-only");
+    expect(holidayWindowGraphic(FRONT_WINDOW_SLUG, DEC_26_0000)).toBe("closed-today");
+    expect(holidayWindowGraphic(FRONT_WINDOW_SLUG, DEC_26_1130)).toBe("closed-today");
+    expect(holidayWindowGraphic(FRONT_WINDOW_SLUG, DEC_26_1200)).toBe("closed-today");
+    expect(holidayWindowGraphic(FRONT_WINDOW_SLUG, DEC_26_2359)).toBe("closed-today");
+    expect(holidayWindowGraphic(FRONT_WINDOW_SLUG, DEC_27_0000)).toBe("hours-only");
     expect(holidayWindowGraphic(FRONT_WINDOW_SLUG, DEC_30_2359)).toBe("hours-only");
     expect(holidayWindowGraphic(FRONT_WINDOW_SLUG, DEC_31_0000)).toBe("hours-only");
     expect(holidayWindowGraphic(FRONT_WINDOW_SLUG, DEC_31_1659)).toBe("hours-only");
@@ -114,7 +128,10 @@ describe("holiday window schedule", () => {
 
     expect(holidayWindowGraphic("studio-vertical", DEC_21_1200)).toBeNull();
     expect(holidayWindowGraphic("studio-vertical", DEC_24_1730)).toBeNull();
+    expect(holidayWindowGraphic("studio-vertical", DEC_26_1200)).toBeNull();
     expect(holidayWindowGraphic("studio-vertical", DEC_31_2000)).toBeNull();
+    expect(holidayWindowGraphic("lobby", DEC_26_0000)).toBeNull();
+    expect(holidayWindowGraphic(null, DEC_26_1130)).toBeNull();
   });
 
   it("names the next graphic change so the kiosk can switch without a reload", () => {
@@ -123,7 +140,11 @@ describe("holiday window schedule", () => {
     expect(nextHolidayWindowBoundary(DEC_21_1200)?.toISOString()).toBe(DEC_21_1700.toISOString());
     expect(nextHolidayWindowBoundary(DEC_21_1700)?.toISOString()).toBe(DEC_22_1200.toISOString());
     expect(nextHolidayWindowBoundary(DEC_24_1000)?.toISOString()).toBe(DEC_24_1200.toISOString());
-    expect(nextHolidayWindowBoundary(DEC_24_1730)?.toISOString()).toBe(at(12, 31, 17, 0).toISOString());
+    expect(nextHolidayWindowBoundary(DEC_24_1730)?.toISOString()).toBe(DEC_26_0000.toISOString());
+    expect(nextHolidayWindowBoundary(DEC_25_2359)?.toISOString()).toBe(DEC_26_0000.toISOString());
+    expect(nextHolidayWindowBoundary(DEC_26_0000)?.toISOString()).toBe(DEC_27_0000.toISOString());
+    expect(nextHolidayWindowBoundary(DEC_26_2359)?.toISOString()).toBe(DEC_27_0000.toISOString());
+    expect(nextHolidayWindowBoundary(DEC_27_0000)?.toISOString()).toBe(at(12, 31, 17, 0).toISOString());
     expect(nextHolidayWindowBoundary(DEC_31_1800)?.toISOString()).toBe(DEC_31_1900.toISOString());
     expect(nextHolidayWindowBoundary(DEC_31_2000)?.toISOString()).toBe(JAN_1_0000.toISOString());
     expect(nextHolidayWindowBoundary(JAN_1_0000)).toBeNull();
@@ -174,6 +195,15 @@ describe("holiday window rendering", () => {
     expect(hours).toContain('data-holiday-graphic="hours-only"');
     expect(hours).not.toContain("object-fill");
 
+    const closedToday = renderToStaticMarkup(<HolidayWindowScreen graphic="closed-today" />);
+    expect(closedToday).toContain(`src="${HOLIDAY_WINDOW_CLOSED_TODAY_SRC}"`);
+    expect(closedToday).toContain("object-contain");
+    expect(closedToday).toContain("bg-black");
+    expect(closedToday).toContain('data-display-mode="holiday_window"');
+    expect(closedToday).toContain('data-holiday-graphic="closed-today"');
+    expect(closedToday).toContain('alt="Retail closed today, Saturday, Dec 26"');
+    expect(closedToday).not.toContain("object-fill");
+
     const open = paint(DEC_21_1200);
     expect(open).toContain(`src="${HOLIDAY_WINDOW_OPEN_SRC}"`);
     expect(open).toContain("object-contain");
@@ -198,8 +228,14 @@ describe("holiday window rendering", () => {
     expect(christmasEveEvening).not.toContain(">OPEN<");
 
     const saturday = paint(DEC_26_1200);
-    expect(saturday).toContain(`src="${HOLIDAY_WINDOW_HOURS_ONLY_SRC}"`);
+    expect(saturday).toContain(`src="${HOLIDAY_WINDOW_CLOSED_TODAY_SRC}"`);
+    expect(saturday).toContain('data-holiday-graphic="closed-today"');
     expect(saturday).not.toContain("data-display-mode=\"open_sign\"");
+    expect(saturday).not.toContain(HOLIDAY_WINDOW_HOURS_ONLY_SRC);
+
+    expect(paint(DEC_25_2359)).toContain(`src="${HOLIDAY_WINDOW_HOURS_ONLY_SRC}"`);
+    expect(paint(DEC_26_0000)).toContain(`src="${HOLIDAY_WINDOW_CLOSED_TODAY_SRC}"`);
+    expect(paint(DEC_27_0000)).toContain(`src="${HOLIDAY_WINDOW_HOURS_ONLY_SRC}"`);
 
     const dec31Open = paint(DEC_31_1800);
     expect(dec31Open).toContain("data-display-mode=\"open_sign\"");
@@ -228,7 +264,18 @@ describe("holiday window rendering", () => {
     expect(studio).not.toContain("holiday_window");
     expect(studio).not.toContain(HOLIDAY_WINDOW_OPEN_SRC);
     expect(studio).not.toContain(HOLIDAY_WINDOW_HOURS_ONLY_SRC);
+    expect(studio).not.toContain(HOLIDAY_WINDOW_CLOSED_TODAY_SRC);
     expect(studio).toContain("data-display-safe-inset=\"222\"");
+
+    const studioSaturday = paint(DEC_26_1200, "studio-vertical", {
+      mode: "idle",
+      theme: "crt-green",
+      refreshSeconds: 30,
+      buildId: "dev",
+      data: {},
+    });
+    expect(studioSaturday).not.toContain("holiday_window");
+    expect(studioSaturday).not.toContain(HOLIDAY_WINDOW_CLOSED_TODAY_SRC);
   });
 
   it("does not change the stored front-window payload mode", () => {

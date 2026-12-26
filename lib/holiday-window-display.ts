@@ -12,8 +12,9 @@ export const HOLIDAY_WINDOW_TIME_ZONE = "America/New_York";
 
 export const HOLIDAY_WINDOW_HOURS_ONLY_SRC = "/display/holiday-2026-hours-only.png";
 export const HOLIDAY_WINDOW_OPEN_SRC = "/display/holiday-2026-open.png";
+export const HOLIDAY_WINDOW_CLOSED_TODAY_SRC = "/display/holiday-2026-closed-today.png";
 
-export type HolidayWindowGraphic = "open" | "hours-only";
+export type HolidayWindowGraphic = "open" | "hours-only" | "closed-today";
 
 function nyParts(date: Date) {
   const formatted = new Intl.DateTimeFormat("en-US", {
@@ -66,6 +67,10 @@ const HOLIDAY_OPEN_WINDOWS = [
   { start: ny(2026, 12, 24, 10), end: ny(2026, 12, 24, 12) },
 ] as const;
 
+/** Saturday Dec 26: Retail closed today, Saturday, Dec 26. Whole America/New_York day. */
+const CLOSED_TODAY_START = ny(2026, 12, 26);
+const CLOSED_TODAY_END = ny(2026, 12, 27);
+
 /** Thursday Dec 31 uses the regular 5–7 PM open sign. */
 const DEC_31_OPEN_START = ny(2026, 12, 31, 17);
 const DEC_31_OPEN_END = ny(2026, 12, 31, 19);
@@ -73,6 +78,8 @@ const DEC_31_OPEN_END = ny(2026, 12, 31, 19);
 const HOLIDAY_BOUNDARIES = [
   HOLIDAY_WINDOW_START,
   ...HOLIDAY_OPEN_WINDOWS.flatMap((window) => [window.start, window.end]),
+  CLOSED_TODAY_START,
+  CLOSED_TODAY_END,
   DEC_31_OPEN_START,
   DEC_31_OPEN_END,
   HOLIDAY_WINDOW_END,
@@ -94,6 +101,7 @@ export function holidayWindowGraphic(
   if (slug !== HOLIDAY_WINDOW_SLUG) return null;
   if (!inRange(now, HOLIDAY_WINDOW_START, HOLIDAY_WINDOW_END)) return null;
   if (inRange(now, DEC_31_OPEN_START, DEC_31_OPEN_END)) return null;
+  if (inRange(now, CLOSED_TODAY_START, CLOSED_TODAY_END)) return "closed-today";
   if (HOLIDAY_OPEN_WINDOWS.some((window) => inRange(now, window.start, window.end))) {
     return "open";
   }
@@ -101,7 +109,9 @@ export function holidayWindowGraphic(
 }
 
 export function holidayWindowSrc(graphic: HolidayWindowGraphic): string {
-  return graphic === "open" ? HOLIDAY_WINDOW_OPEN_SRC : HOLIDAY_WINDOW_HOURS_ONLY_SRC;
+  if (graphic === "open") return HOLIDAY_WINDOW_OPEN_SRC;
+  if (graphic === "closed-today") return HOLIDAY_WINDOW_CLOSED_TODAY_SRC;
+  return HOLIDAY_WINDOW_HOURS_ONLY_SRC;
 }
 
 /** Next instant the holiday graphic appears, changes, or lifts. */
