@@ -121,6 +121,35 @@ describe("GET /api/displays/:slug/config", () => {
     expect(body.openSignUntil).toBeNull();
   });
 
+  it("does not load a Peerspace booking or studio lines onto the front window", async () => {
+    mockGetDisplayBySlug.mockResolvedValue({
+      ...row,
+      mode: "film_stats",
+      show_studio_bookings: true,
+      studio_info_lines: ["Wi-Fi: ExampleNet, password example123"],
+      studio_checkout_lines: ["Press the lock on the door on your way out."],
+    });
+    mockAgenda.mockResolvedValue({
+      bookings: [],
+      input: {
+        welcome: {
+          firstName: "Jaylen",
+          sessionType: "Studio Rental",
+          start: "10:00 AM",
+          end: "12:00 PM",
+        },
+      },
+      status: { configured: true, connected: true, bookingsLeftToday: 1, nextBookingStart: "10:00 AM" },
+    });
+    const body = await (await get()).json();
+    expect(body.mode).toBe("film_stats");
+    expect(body.showStudioBookings).toBe(false);
+    expect(body).not.toHaveProperty("studioInfoLines");
+    expect(body).not.toHaveProperty("studioCheckoutLines");
+    expect(JSON.stringify(body)).not.toMatch(/Jaylen|example123|lock|Wi-Fi/i);
+    expect(mockAgenda).not.toHaveBeenCalled();
+  });
+
   it("leaves studio lines off a front-window film stats screen", async () => {
     mockGetDisplayBySlug.mockResolvedValue({
       ...row,

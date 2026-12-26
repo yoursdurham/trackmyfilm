@@ -13,7 +13,7 @@ import { clearStudioCalendarCache, getCachedStudioAgenda } from "@/lib/studio-ca
 const bookingsIcs = readFileSync(resolve(__dirname, "fixtures/studio-bookings.ics"), "utf8");
 const edgeIcs = readFileSync(resolve(__dirname, "fixtures/studio-calendar-edge.ics"), "utf8");
 
-const PRIVATE = /919-555-0148|919-555-0199|919-555-0177|919-555-0101|919-555-0133|faith\.oates@example\.com|casey@example\.com|morgan@example\.com|\$150\.00|\$80|4821|gravel lot|silver umbrella|DESCRIPTION/i;
+const PRIVATE = /919-555-0148|919-555-0199|919-555-0177|919-555-0101|919-555-0133|faith\.oates@example\.com|casey@example\.com|morgan@example\.com|\$150\.00|\$80|4821|gravel lot|silver umbrella|DESCRIPTION|PS-44821|PS-90210|peerspace\.com|Gregson/i;
 
 function at(hour: number, minute: number, second = 0, day = 8) {
   return nyWallTimeToUtc(2026, 10, day, hour, minute, second);
@@ -55,6 +55,7 @@ describe("studio booking parse", () => {
       ["Faith", "1 Hour Session"],
       ["Quinn", "Mini Session"],
       ["Jacob", "Headshot Session"],
+      ["Serenity", "Studio Rental"],
       ["Hyunjung", "Passport Photos"],
     ]);
     expect(bookings.filter((booking) => booking.firstName === "Faith")).toHaveLength(1);
@@ -88,10 +89,10 @@ END:VCALENDAR`;
 
   it("counts bookings left today and the next start without names", () => {
     const midday = summarizeStudioBookings(bookingsFromIcs(bookingsIcs, at(13, 0)), at(13, 0));
-    expect(midday).toEqual({ bookingsLeftToday: 3, nextBookingStart: "2:00 PM" });
+    expect(midday).toEqual({ bookingsLeftToday: 4, nextBookingStart: "2:00 PM" });
     const evening = summarizeStudioBookings(bookingsFromIcs(bookingsIcs, at(17, 0)), at(17, 0));
-    expect(evening).toEqual({ bookingsLeftToday: 0, nextBookingStart: "Tomorrow 10:00 AM" });
-    expect(JSON.stringify(evening)).not.toMatch(/Hyunjung|Faith/);
+    expect(evening).toEqual({ bookingsLeftToday: 1, nextBookingStart: "6:00 PM" });
+    expect(JSON.stringify(evening)).not.toMatch(/Hyunjung|Faith|Serenity/);
   });
 });
 
@@ -169,6 +170,152 @@ describe("studio window boundaries", () => {
   });
 });
 
+function peerspaceIcs(summary: string, extra = "") {
+  return `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:peerspace-jaylen@example.com
+DTSTART;TZID=America/New_York:20261226T100000
+DTEND;TZID=America/New_York:20261226T120000
+SUMMARY:${summary.replace(/,/g, "\\,")}
+DESCRIPTION:209 N. Gregson St.\\, Durham\\, NC 27701\\nConfirmation: PS-90210\\nhttps://www.peerspace.com/manage/jaylen\\nPhone: 919-555-0199
+LOCATION:209 N. Gregson St.\\, Durham\\, NC 27701
+${extra}END:VEVENT
+END:VCALENDAR`;
+}
+
+function dec26(hour: number, minute: number, second = 0) {
+  return nyWallTimeToUtc(2026, 12, 26, hour, minute, second);
+}
+
+describe("Peerspace bookings", () => {
+  it("keeps Peerspace titles, first names only, and Studio Rental", () => {
+    const titles = [
+      "Peerspace Booking, Jaylen C.",
+      "peerspace booking, Jaylen C",
+      "Peerspace  Booking,  Jaylen C.",
+      "PEERSPACE BOOKING, Jaylen",
+      "Peerspace Booking, Jaylen C!",
+    ];
+    for (const title of titles) {
+      const bookings = bookingsFromIcs(peerspaceIcs(title), dec26(10, 0));
+      expect(bookings).toHaveLength(1);
+      expect(bookings[0]).toMatchObject({ firstName: "Jaylen", sessionType: "Studio Rental" });
+      expect(bookings[0]?.firstName).not.toMatch(/C/);
+      expect(JSON.stringify(bookings)).not.toMatch(PRIVATE);
+      expect(Object.keys(bookings[0] ?? {}).sort()).toEqual(["end", "firstName", "sessionType", "start"]);
+    }
+  });
+
+  it("uses the same up-next, welcome, in-session, and ending-soon windows", () => {
+    const bookings = bookingsFromIcs(peerspaceIcs("Peerspace Booking, Jaylen C."), dec26(10, 0));
+    const display = {
+      ...screen,
+      slug: "studio-vertical",
+      mode: "film_stats",
+    };
+    const cases: [number, number, number, string][] = [
+      [8, 59, 59, "film_stats"],
+      [9, 0, 0, "studio_upcoming"],
+      [9, 45, 0, "studio_welcome"],
+      [10, 0, 0, "studio_active"],
+      [11, 50, 0, "studio_ending_soon"],
+      [12, 0, 0, "film_stats"],
+    ];
+    for (const [hour, minute, second, mode] of cases) {
+      const when = dec26(hour, minute, second);
+      const payload = publicPayloadForDisplay(display, {
+        studio: classifyStudioBookings(bookings, when),
+        film: { rollsProcessing: 4 },
+      });
+      expect(payload.mode).toBe(mode);
+      if (mode.startsWith("studio_")) {
+        expect(payload.data.firstName).toBe("Jaylen");
+        expect(payload.data.sessionType).toBe("Studio Rental");
+      }
+      expect(JSON.stringify(payload)).not.toMatch(PRIVATE);
+      expect(JSON.stringify(payload)).not.toMatch(/Jaylen C/);
+    }
+  });
+
+  it("keeps one booking when an Acuity title and a Peerspace title share the slot", () => {
+    const ics = `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:manual-jaylen@example.com
+DTSTART;TZID=America/New_York:20261226T100000
+DTEND;TZID=America/New_York:20261226T120000
+SUMMARY:Jaylen C.: Studio Rental (Yours, Studio)
+END:VEVENT
+BEGIN:VEVENT
+UID:peerspace-jaylen@example.com
+DTSTART;TZID=America/New_York:20261226T100000
+DTEND;TZID=America/New_York:20261226T120000
+SUMMARY:Peerspace Booking\\, Jaylen C.
+DESCRIPTION:Confirmation: PS-90210 https://www.peerspace.com/manage/jaylen
+LOCATION:209 N. Gregson St.\\, Durham\\, NC 27701
+END:VEVENT
+END:VCALENDAR`;
+    const bookings = bookingsFromIcs(ics, dec26(10, 0));
+    expect(bookings).toHaveLength(1);
+    expect(bookings[0]).toMatchObject({ firstName: "Jaylen", sessionType: "Studio Rental" });
+    expect(JSON.stringify(bookings)).not.toMatch(PRIVATE);
+  });
+
+  it("still ignores unrelated calendar events", () => {
+    const ics = `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:retail@example.com
+DTSTART;TZID=America/New_York:20261226T100000
+DTEND;TZID=America/New_York:20261226T180000
+SUMMARY:Retail Hours
+END:VEVENT
+BEGIN:VEVENT
+UID:lunch@example.com
+DTSTART;TZID=America/New_York:20261226T120000
+DTEND;TZID=America/New_York:20261226T130000
+SUMMARY:Lunch with the landlord
+END:VEVENT
+BEGIN:VEVENT
+UID:inquiry@example.com
+DTSTART;TZID=America/New_York:20261226T140000
+DTEND;TZID=America/New_York:20261226T150000
+SUMMARY:Peerspace inquiry, Jaylen C.
+END:VEVENT
+BEGIN:VEVENT
+UID:plain@example.com
+DTSTART;TZID=America/New_York:20261226T150000
+DTEND;TZID=America/New_York:20261226T160000
+SUMMARY:Booking, Jaylen C.
+END:VEVENT
+BEGIN:VEVENT
+UID:empty@example.com
+DTSTART;TZID=America/New_York:20261226T160000
+DTEND;TZID=America/New_York:20261226T170000
+SUMMARY:Peerspace Booking,
+END:VEVENT
+END:VCALENDAR`;
+    expect(bookingsFromIcs(ics, dec26(12, 0))).toEqual([]);
+  });
+
+  it("does not put a Peerspace session on the front window", () => {
+    const bookings = bookingsFromIcs(peerspaceIcs("Peerspace Booking, Jaylen C."), dec26(10, 0));
+    const payload = publicPayloadForDisplay({
+      ...screen,
+      slug: "front-window",
+      mode: "film_stats",
+      theme: "yours-dark",
+    }, {
+      studio: classifyStudioBookings(bookings, dec26(10, 0)),
+      film: { rollsProcessing: 4 },
+    });
+    expect(payload.mode).toBe("film_stats");
+    expect(payload.data).toEqual({ rollsProcessing: 4 });
+    expect(payload.data).not.toHaveProperty("firstName");
+    expect(payload.data).not.toHaveProperty("infoLines");
+    expect(JSON.stringify(payload)).not.toMatch(/Jaylen|Studio Rental|Wi-Fi|example123|Peerspace/i);
+    expect(JSON.stringify(payload)).not.toMatch(PRIVATE);
+  });
+});
+
 describe("studio calendar cache", () => {
   const secretUrl = "https://calendar.google.com/calendar/ical/secret-token/basic.ics";
 
@@ -212,7 +359,7 @@ describe("studio calendar cache", () => {
 
     const first = await getCachedStudioAgenda(at(13, 45));
     expect(first.status.connected).toBe(true);
-    expect(first.status.bookingsLeftToday).toBe(3);
+    expect(first.status.bookingsLeftToday).toBe(4);
     expect(first.status.nextBookingStart).toBe("2:00 PM");
     expect(first.input?.welcome?.firstName).toBe("Faith");
     expect(JSON.stringify(first)).not.toMatch(PRIVATE);

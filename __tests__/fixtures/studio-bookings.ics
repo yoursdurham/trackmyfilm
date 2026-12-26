@@ -64,7 +64,8 @@ DTSTAMP:20261001T150000Z
 DTSTART;TZID=America/New_York:20261008T180000
 DTEND;TZID=America/New_York:20261008T200000
 SUMMARY:Peerspace Booking\, Serenity S.
-DESCRIPTION:Phone: 919-555-0199
+DESCRIPTION:Phone: 919-555-0199\nConfirmation: PS-44821\nhttps://www.peerspace.com/manage/serenity
+LOCATION:209 N. Gregson St.\, Durham\, NC 27701
 END:VEVENT
 BEGIN:VEVENT
 UID:lunch@example.com

@@ -461,6 +461,48 @@ describe("GET /api/displays/:slug", () => {
     expect(JSON.stringify(body)).not.toMatch(/faith\.oates|919-555-0148|150\.00|4821|gravel|bookingsLeftToday/);
   });
 
+  it("keeps a Peerspace session off the front window, including studio lines and Wi-Fi", async () => {
+    mockGetDisplayBySlug.mockResolvedValue({
+      ...row,
+      slug: "front-window",
+      orientation: "landscape",
+      mode: "film_stats",
+      theme: "yours-dark",
+      override_mode: null,
+      override_payload: null,
+      show_studio_bookings: true,
+      studio_info_lines: ["Wi-Fi: ExampleNet, password example123"],
+      studio_checkout_lines: ["Press the lock on the door on your way out."],
+    });
+    mockGetCachedFilmMetrics.mockResolvedValue({
+      rollsProcessing: 4,
+      nextLabRun: "Friday 12:00 PM",
+    });
+    mockGetCachedStudioAgenda.mockResolvedValue({
+      bookings: [],
+      input: {
+        active: {
+          firstName: "Jaylen",
+          sessionType: "Studio Rental",
+          start: "10:00 AM",
+          end: "12:00 PM",
+          description: "Confirmation: PS-90210 https://www.peerspace.com/manage/jaylen",
+        },
+      },
+      status: { configured: true, connected: true, bookingsLeftToday: 1, nextBookingStart: "10:00 AM" },
+    });
+
+    const response = await get("front-window");
+    const body = await response.json();
+    expect(body.mode).toBe("film_stats");
+    expect(body.data).toMatchObject({ rollsProcessing: 4 });
+    expect(body.data).not.toHaveProperty("firstName");
+    expect(body.data).not.toHaveProperty("infoLines");
+    expect(body.data).not.toHaveProperty("checkoutLines");
+    expect(JSON.stringify(body)).not.toMatch(/Jaylen|Studio Rental|Wi-Fi|example123|PS-90210|peerspace/i);
+    expect(mockGetCachedStudioAgenda).not.toHaveBeenCalled();
+  });
+
   it("does not ask the calendar when studio bookings are off", async () => {
     mockGetDisplayBySlug.mockResolvedValue({
       ...row,

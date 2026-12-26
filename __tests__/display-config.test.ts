@@ -92,6 +92,23 @@ describe("display config poll", () => {
     expect(row.openSignUntil).toBeNull();
   });
 
+  it("keeps studio bookings and info lines off the front window", () => {
+    const row = toDisplayConfig({
+      slug: "front-window",
+      mode: "film_stats",
+      theme: "yours-dark",
+      is_enabled: true,
+      override_mode: null,
+      override_payload: null,
+      show_studio_bookings: true,
+      studio_info_lines: ["Wi-Fi: ExampleNet, password example123"],
+      studio_checkout_lines: ["Press the lock on the door on your way out."],
+    }, "build-1");
+    expect(row.showStudioBookings).toBe(false);
+    expect(row.studioInfoLines).toEqual([]);
+    expect(row.studioCheckoutLines).toEqual([]);
+  });
+
   it("keeps the front-window On mode and its end time", () => {
     const row = toDisplayConfig({
       slug: "front-window",

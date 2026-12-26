@@ -7,6 +7,8 @@
 import ical, { type CalendarComponent, type ParameterValue, type VEvent } from "node-ical";
 import {
   ACUITY_BOOKING_TITLE,
+  PEERSPACE_BOOKING_TITLE,
+  PEERSPACE_SESSION_TYPE,
   STUDIO_TIME_ZONE,
   STUDIO_WINDOWS,
   type StudioCalendarStatus,
@@ -165,31 +167,75 @@ function instanceRange(start: Date & { dateOnly?: boolean }, end: Date | undefin
 
 function firstNameOf(fullName: string): string {
   const token = fullName.replace(/\s+/g, " ").trim().split(" ")[0] ?? "";
-  return token.slice(0, 80);
+  return token.replace(/^[.,;:!?]+|[.,;:!?]+$/g, "").slice(0, 80);
+}
+
+type BookingSource = "acuity" | "peerspace";
+
+function parseBookingTitle(title: string): { firstName: string; sessionType: string; source: BookingSource } | null {
+  const acuity = ACUITY_BOOKING_TITLE.exec(title);
+  if (acuity?.[1] && acuity[2]) {
+    const firstName = firstNameOf(acuity[1]);
+    const sessionType = acuity[2].replace(/\s+/g, " ").trim().slice(0, 80);
+    if (firstName && sessionType) return { firstName, sessionType, source: "acuity" };
+  }
+  const peerspace = PEERSPACE_BOOKING_TITLE.exec(title);
+  if (peerspace?.[1]) {
+    const firstName = firstNameOf(peerspace[1]);
+    if (firstName) return { firstName, sessionType: PEERSPACE_SESSION_TYPE, source: "peerspace" };
+  }
+  return null;
+}
+
+function overlaps(a: StudioBooking, b: StudioBooking): boolean {
+  return a.start.getTime() < b.end.getTime() && b.start.getTime() < a.end.getTime();
 }
 
 function normalizeTitle(title: string): string {
   return title.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
-function dedupe(bookings: StudioBooking[], titles: string[]): StudioBooking[] {
-  const kept = new Map<string, { booking: StudioBooking; index: number }>();
+function dedupe(bookings: StudioBooking[], titles: string[], sources: BookingSource[]): {
+  bookings: StudioBooking[];
+  sources: BookingSource[];
+} {
+  const kept = new Map<string, { booking: StudioBooking; source: BookingSource; index: number }>();
   bookings.forEach((booking, index) => {
     const key = `${booking.start.getTime()}|${normalizeTitle(titles[index] ?? "")}`;
     const existing = kept.get(key);
     if (!existing || booking.end.getTime() > existing.booking.end.getTime()) {
-      kept.set(key, { booking, index });
+      kept.set(key, { booking, source: sources[index] ?? "acuity", index });
     }
   });
-  return [...kept.values()]
-    .sort((a, b) => a.booking.start.getTime() - b.booking.start.getTime() || a.index - b.index)
-    .map((entry) => entry.booking);
+  const ordered = [...kept.values()]
+    .sort((a, b) => a.booking.start.getTime() - b.booking.start.getTime() || a.index - b.index);
+  return {
+    bookings: ordered.map((entry) => entry.booking),
+    sources: ordered.map((entry) => entry.source),
+  };
+}
+
+/** Same start and first name: keep the Acuity title and drop the Peerspace copy. */
+function dropOverlappingPeerspace(
+  bookings: StudioBooking[],
+  sources: BookingSource[],
+): StudioBooking[] {
+  const acuity = bookings.filter((_, index) => sources[index] === "acuity");
+  return bookings.filter((booking, index) => {
+    if (sources[index] !== "peerspace") return true;
+    return !acuity.some((other) => (
+      other.start.getTime() === booking.start.getTime()
+      && other.firstName.toLowerCase() === booking.firstName.toLowerCase()
+      && overlaps(other, booking)
+    ));
+  });
 }
 
 /**
- * Acuity bookings inside today and tomorrow, studio time. Recurring instances,
- * exclusions, all-day dates, and cancellations are resolved before the title
- * filter. Descriptions are never copied onto the result.
+ * Acuity and Peerspace bookings inside today and tomorrow, studio time.
+ * Recurring instances, exclusions, all-day dates, and cancellations are
+ * resolved before the title filter. Descriptions, confirmation numbers,
+ * links, and phone numbers are never copied onto the result.
  */
 export function bookingsFromIcs(ics: string, now: Date): StudioBooking[] {
   const parsed = ical.parseICS(anchorFloatingTimes(ics));
@@ -197,6 +243,7 @@ export function bookingsFromIcs(ics: string, now: Date): StudioBooking[] {
   const to = endOfNyDay(addNyDays(now, 1));
   const bookings: StudioBooking[] = [];
   const titles: string[] = [];
+  const sources: BookingSource[] = [];
 
   for (const component of Object.values(parsed)) {
     if (!isVEvent(component)) continue;
@@ -215,23 +262,22 @@ export function bookingsFromIcs(ics: string, now: Date): StudioBooking[] {
     for (const instance of instances) {
       if (instance.event?.status === "CANCELLED") continue;
       const title = textValue(instance.summary).replace(/\s+/g, " ").trim();
-      const match = ACUITY_BOOKING_TITLE.exec(title);
-      if (!match?.[1] || !match[2]) continue;
-      const firstName = firstNameOf(match[1]);
-      const sessionType = match[2].replace(/\s+/g, " ").trim().slice(0, 80);
-      if (!firstName || !sessionType || !instance.start) continue;
+      const parsedTitle = parseBookingTitle(title);
+      if (!parsedTitle || !instance.start) continue;
       const range = instanceRange(instance.start, instance.end, instance.isFullDay);
       bookings.push({
-        firstName,
-        sessionType,
+        firstName: parsedTitle.firstName,
+        sessionType: parsedTitle.sessionType,
         start: range.start,
         end: range.end,
       });
       titles.push(title);
+      sources.push(parsedTitle.source);
     }
   }
 
-  return dedupe(bookings, titles);
+  const unique = dedupe(bookings, titles, sources);
+  return dropOverlappingPeerspace(unique.bookings, unique.sources);
 }
 
 function toView(booking: StudioBooking): StudioSessionView {

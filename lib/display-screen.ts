@@ -105,6 +105,7 @@ export function displayNeedsFilmDepartures(display: DisplayResolveInput["display
 
 /** Bookings can cover the default mode. A manual override already wins, so skip the fetch. */
 export function displayShowsStudioBookings(display: DisplayResolveInput["display"]): boolean {
+  if (display.slug === FRONT_WINDOW_SLUG) return false;
   if (display.is_enabled === false) return false;
   if (friendsgivingSelected(display)) return false;
   if (display.show_studio_bookings === false) return false;
