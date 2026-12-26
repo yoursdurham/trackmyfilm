@@ -69,6 +69,6 @@ describe("View all your orders link", () => {
 
   it("leaves /account out of search indexes", () => {
     expect(accountMetadata.robots).toEqual({ index: false, follow: false });
-    expect(robots().rules).toMatchObject({ userAgent: "*", disallow: "/account" });
+    expect(robots().rules).toMatchObject({ userAgent: "*", disallow: ["/account", "/wrapped"] });
   });
 });

@@ -77,6 +77,8 @@ export const STAFF_PATH_PREFIXES = [
   "/displays",
   "/reports",
   "/marketing",
+  "/wrapped/send",
+  "/wrapped/preview",
 ] as const;
 
 export function isStaffPath(pathname: string): boolean {
