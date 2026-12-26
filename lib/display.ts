@@ -588,13 +588,14 @@ export function resolveDisplayState(input: DisplayResolveInput): ResolvedDisplay
     }
   }
 
-  if (input.studio?.endingSoon) {
+  const allowStudio = input.display.slug !== FRONT_WINDOW_SLUG;
+  if (allowStudio && input.studio?.endingSoon) {
     candidates.push({
       mode: "studio_ending_soon",
       priority: DISPLAY_PRIORITY.studioActive,
       data: dataForMode("studio_ending_soon", input),
     });
-  } else if (input.studio?.active) {
+  } else if (allowStudio && input.studio?.active) {
     candidates.push({
       mode: "studio_active",
       priority: DISPLAY_PRIORITY.studioActive,
@@ -602,7 +603,7 @@ export function resolveDisplayState(input: DisplayResolveInput): ResolvedDisplay
     });
   }
 
-  if (input.studio?.welcome) {
+  if (allowStudio && input.studio?.welcome) {
     candidates.push({
       mode: "studio_welcome",
       priority: DISPLAY_PRIORITY.studioWelcome,
@@ -610,7 +611,7 @@ export function resolveDisplayState(input: DisplayResolveInput): ResolvedDisplay
     });
   }
 
-  if (input.studio?.upcoming) {
+  if (allowStudio && input.studio?.upcoming) {
     candidates.push({
       mode: "studio_upcoming",
       priority: DISPLAY_PRIORITY.studioUpcoming,

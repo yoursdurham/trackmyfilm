@@ -1,6 +1,6 @@
 /**
- * Studio booking rules. Edit this file when the Acuity title format or the
- * on-screen timing windows change. No secrets live here.
+ * Studio booking rules. Edit this file when the Acuity or Peerspace title
+ * format or the on-screen timing windows change. No secrets live here.
  *
  * Windows, compared with the session start and end:
  *   upcoming     from 60 minutes before start until the welcome window
@@ -18,6 +18,17 @@ export const STUDIO_TIME_ZONE = "America/New_York";
  */
 export const ACUITY_BOOKING_TITLE =
   /^(.+?):\s*(.+?)\s*\(\s*Yours\s*,\s*Studio\s*\)\s*$/i;
+
+/**
+ * Peerspace bookings synced onto the same studio Google Calendar.
+ * Example: "Peerspace Booking, Jaylen C."
+ * Extra whitespace and trailing punctuation are allowed. The screen uses
+ * the first name only.
+ */
+export const PEERSPACE_BOOKING_TITLE =
+  /^Peerspace\s+Booking\s*,\s*(.+?)\s*[.,;:!?]*\s*$/i;
+
+export const PEERSPACE_SESSION_TYPE = "Studio Rental";
 
 export const STUDIO_WINDOWS = {
   upcomingMinutes: 60,

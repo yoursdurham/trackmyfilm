@@ -157,6 +157,24 @@ describe("resolveDisplayState", () => {
     expect(cleared.data).not.toHaveProperty("infoLines");
   });
 
+  it("keeps a Peerspace session off the front window", () => {
+    const result = resolve({
+      display: {
+        ...display,
+        slug: "front-window",
+        mode: "film_stats",
+        studio_info_lines: ["Wi-Fi: ExampleNet, password example123"],
+      },
+      studio: {
+        active: { firstName: "Jaylen", sessionType: "Studio Rental", start: "10:00 AM", end: "12:00 PM" },
+      },
+      film: { rollsProcessing: 4 },
+    });
+    expect(result.mode).toBe("film_stats");
+    expect(result.data).toEqual({ rollsProcessing: 4 });
+    expect(JSON.stringify(result)).not.toMatch(/Jaylen|Studio Rental|Wi-Fi|example123/);
+  });
+
   it("plays an enabled playlist item instead of the stored default mode", () => {
     const result = resolve({
       playlist: {
